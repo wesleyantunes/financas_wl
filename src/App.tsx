@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './services/supabase';
+import { clearApiCache } from './services/api';
 import { AuthScreen } from './components/AuthScreen';
 import { ExpenseForm } from './components/ExpenseForm';
 import { RecurringPanel } from './components/RecurringPanel';
@@ -67,8 +68,10 @@ const formatMonthShort = (ym: string) => {
 };
 
 function App() {
+  const [rawSession, setRawSession] = useState<Session | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
+  const [authError, setAuthError] = useState('');
   const [currentUser, setCurrentUser] = useState<'Wesley' | 'Luana'>(() => {
     const savedUser = localStorage.getItem('finance_active_user');
     return savedUser === 'Wesley' || savedUser === 'Luana' ? savedUser : 'Wesley';
@@ -97,18 +100,85 @@ function App() {
   const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoadingSession(false);
+    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
+      setRawSession(initialSession);
+      if (!initialSession) {
+        setLoadingSession(false);
+      }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setLoadingSession(false);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setRawSession(nextSession);
+      if (!nextSession) {
+        setSession(null);
+        clearApiCache();
+        setLoadingSession(false);
+      }
     });
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Valida se o email autenticado está na tabela public.allowed_users
+  useEffect(() => {
+    if (!rawSession) return;
+    let active = true;
+
+    const verifyEmailAccess = async () => {
+      setLoadingSession(true);
+      const userEmail = rawSession.user?.email?.trim().toLowerCase();
+
+      if (!userEmail) {
+        await supabase.auth.signOut();
+        if (active) {
+          setSession(null);
+          setAuthError('Não foi possível identificar o email da conta Google.');
+          setLoadingSession(false);
+        }
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('allowed_users')
+          .select('email, name')
+          .ilike('email', userEmail)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (error || !data) {
+          await supabase.auth.signOut();
+          clearApiCache();
+          setSession(null);
+          setAuthError(`Acesso não autorizado para "${userEmail}". Apenas emails cadastrados podem entrar.`);
+        } else {
+          setAuthError('');
+          setSession(rawSession);
+          if (data.name === 'Wesley' || data.name === 'Luana') {
+            setCurrentUser(data.name);
+            localStorage.setItem('finance_active_user', data.name);
+          }
+        }
+      } catch {
+        if (!active) return;
+        await supabase.auth.signOut();
+        clearApiCache();
+        setSession(null);
+        setAuthError('Erro ao verificar permissão de acesso. Tente novamente.');
+      } finally {
+        if (active) {
+          setLoadingSession(false);
+        }
+      }
+    };
+
+    verifyEmailAccess();
+
+    return () => {
+      active = false;
+    };
+  }, [rawSession]);
 
   const handleMonthChange = (newMonth: string) => {
     setSelectedMonth(newMonth);
@@ -123,7 +193,10 @@ function App() {
   };
 
   const handleLogout = async () => {
+    setAuthError('');
+    clearApiCache();
     await supabase.auth.signOut();
+    setRawSession(null);
     setSession(null);
   };
 
@@ -161,7 +234,7 @@ function App() {
   }
 
   if (!session) {
-    return <AuthScreen />;
+    return <AuthScreen externalError={authError} />;
   }
 
   const primaryNav: { id: AppTab; label: string; icon: React.ReactNode }[] = [

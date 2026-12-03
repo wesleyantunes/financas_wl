@@ -4,9 +4,10 @@ import { Wallet, Mail, Lock, AlertCircle, CheckCircle2, ArrowRight, UserPlus, Lo
 
 interface AuthScreenProps {
   onSuccess?: () => void;
+  externalError?: string;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = () => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ externalError }) => {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -14,6 +15,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const displayedError = error || externalError || '';
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,7 +191,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
         </div>
 
         {/* Mensagens de Sucesso ou Erro */}
-        {error && (
+        {displayedError && (
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -204,7 +206,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
             marginBottom: '16px'
           }}>
             <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
+            <span>{displayedError}</span>
           </div>
         )}
 
