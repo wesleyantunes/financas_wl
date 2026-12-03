@@ -9,6 +9,7 @@ import {
 } from '../services/api';
 import type { RawExpense } from '../services/api';
 import { getInvoiceCycleRange } from '../utils/cardBilling';
+import { LoadingState } from './LoadingState';
 import { 
   Calendar, 
   ChevronLeft, 
@@ -844,8 +845,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         </h3>
 
         {loading ? (
-          <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Carregando transações do cartão...
+          <div style={{ padding: '24px 0', display: 'flex', justifyContent: 'center' }}>
+            <LoadingState compact message="Carregando fatura do cartão..." />
           </div>
         ) : error ? (
           <div style={{ padding: '24px', margin: '0 24px', border: '1px solid var(--color-danger-glow)', borderRadius: '8px', color: 'var(--color-danger)', display: 'flex', gap: '8px', alignItems: 'center', backgroundColor: 'hsla(0, 84%, 62%, 0.05)' }}>

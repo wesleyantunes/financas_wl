@@ -3,6 +3,7 @@ import { getMonthData, addExpenses, updateRecurringRule, deleteRecurringRule } f
 import type { RawExpense, RawRecurringRule } from '../services/api';
 import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
 import { RecurringConfig } from './RecurringConfig';
+import { LoadingState } from './LoadingState';
 import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2 } from 'lucide-react';
 
 interface RecurringPanelProps {
@@ -682,10 +683,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
 
           {/* loading state */}
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div className="glass-card shimmer" style={{ height: '180px', borderRadius: '16px' }}></div>
-              <div className="glass-card shimmer" style={{ height: '180px', borderRadius: '16px' }}></div>
-            </div>
+            <LoadingState message="Carregando contas recorrentes..." />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
               {activeTab === 'Todos' && conciliatedRules.length === 0 && (

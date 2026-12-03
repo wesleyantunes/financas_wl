@@ -1,6 +1,28 @@
 import { supabase } from './supabase';
 import { getInvoiceCycleRange, isCardPaymentMethod } from '../utils/cardBilling';
 
+// Cache curto em memória para tornar a troca entre abas instantânea
+const CACHE_TTL_MS = 30_000;
+const responseCache = new Map<string, { expiresAt: number; data: unknown }>();
+
+export function clearApiCache(): void {
+  responseCache.clear();
+}
+
+function getCached<T>(key: string): T | null {
+  const entry = responseCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    responseCache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+
+function setCached(key: string, data: unknown): void {
+  responseCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+}
+
 export interface RawExpense {
   ID?: string;
   id?: string;
@@ -196,6 +218,7 @@ export async function addExpenses(
 
       const { error } = await supabase.from('incomes').insert(rows);
       if (error) throw error;
+      clearApiCache();
       return { success: true, count: rows.length };
     } else {
       // Despesas: [id, date, description, value, tag, isShared, installmentGroupId, paymentMethod]
@@ -213,6 +236,7 @@ export async function addExpenses(
 
       const { error } = await supabase.from('expenses').insert(rows);
       if (error) throw error;
+      clearApiCache();
       return { success: true, count: rows.length };
     }
   } catch (error) {
@@ -246,6 +270,7 @@ export async function addRecurringRule(
       };
       const { error } = await supabase.from('recurring_rules').insert([row]);
       if (error) throw error;
+      clearApiCache();
       return { success: true };
     } else {
       // [id, descricao, valorEstimado, diaVencimento, tipo, dono, ativo]
@@ -261,6 +286,7 @@ export async function addRecurringRule(
       };
       const { error } = await supabase.from('recurring_rules').insert([row]);
       if (error) throw error;
+      clearApiCache();
       return { success: true };
     }
   } catch (error) {
@@ -293,6 +319,7 @@ export async function updateRecurringRule(
       .update(updates)
       .eq('id', ruleId);
     if (error) throw error;
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao atualizar regra recorrente:', error);
@@ -316,6 +343,7 @@ export async function deleteRecurringRule(
       .delete()
       .eq('id', ruleId);
     if (error) throw error;
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao excluir regra recorrente:', error);
@@ -649,6 +677,18 @@ export async function getMonthData(
 }> {
   void url;
   void token;
+  const cacheKey = `month:${month}`;
+  const cached = getCached<{
+    success: boolean;
+    recurring: RawRecurringRule[];
+    recurringReceivables: RawRecurringRule[];
+    wesleyExpenses: RawExpense[];
+    luanaExpenses: RawExpense[];
+    wesleyReceivables: RawExpense[];
+    luanaReceivables: RawExpense[];
+  }>(cacheKey);
+  if (cached) return cached;
+
   try {
     const startDate = `${month}-01`;
     const [yStr, mStr] = month.split('-');
@@ -767,7 +807,7 @@ export async function getMonthData(
         ativo: r.active
       }));
 
-    return {
+    const result = {
       success: true,
       recurring,
       recurringReceivables,
@@ -776,6 +816,8 @@ export async function getMonthData(
       wesleyReceivables,
       luanaReceivables
     };
+    setCached(cacheKey, result);
+    return result;
   } catch (error) {
     console.error('Erro ao buscar dados do mês:', error);
     throw error;
@@ -794,6 +836,14 @@ export async function getCardInvoiceExpenses(
   wesleyExpenses: RawExpense[];
   luanaExpenses: RawExpense[];
 }> {
+  const cacheKey = `card:${dueMonth}:${paymentMethod}`;
+  const cached = getCached<{
+    success: boolean;
+    wesleyExpenses: RawExpense[];
+    luanaExpenses: RawExpense[];
+  }>(cacheKey);
+  if (cached) return cached;
+
   try {
     const { startDate, endDate } = getInvoiceCycleRange(dueMonth);
 
@@ -826,11 +876,13 @@ export async function getCardInvoiceExpenses(
       meioPagamento: exp.payment_method || 'Pix'
     });
 
-    return {
+    const result = {
       success: true,
       wesleyExpenses: allExpenses.filter((e) => e.user_owner === 'Wesley').map(mapExpenseToRaw),
       luanaExpenses: allExpenses.filter((e) => e.user_owner === 'Luana').map(mapExpenseToRaw)
     };
+    setCached(cacheKey, result);
+    return result;
   } catch (error) {
     console.error('Erro ao buscar fatura do cartão:', error);
     throw error;
@@ -852,6 +904,7 @@ export async function deleteExpense(
     const table = tabName.startsWith('Recebimentos') ? 'incomes' : 'expenses';
     const { error } = await supabase.from(table).delete().eq('id', id);
     if (error) throw error;
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao excluir:', error);
@@ -895,6 +948,7 @@ export async function updateExpense(
       }).eq('id', id);
       if (error) throw error;
     }
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao atualizar:', error);
@@ -923,6 +977,7 @@ export async function deleteInstallments(
       .gte('date', baseDate);
 
     if (error) throw error;
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao excluir parcelas:', error);
@@ -989,6 +1044,7 @@ export async function updateInstallments(
     });
 
     await Promise.all(updates);
+    clearApiCache();
     return { success: true };
   } catch (error) {
     console.error('Erro ao atualizar parcelas:', error);

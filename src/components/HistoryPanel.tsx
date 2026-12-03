@@ -7,6 +7,7 @@ import {
   updateInstallments 
 } from '../services/api';
 import type { RawExpense } from '../services/api';
+import { LoadingState } from './LoadingState';
 import { 
   Calendar, 
   ChevronLeft, 
@@ -562,10 +563,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       {/* Main Expenses Table */}
       <div className="glass-card" style={{ padding: '16px 20px', overflowX: 'auto' }}>
         {loading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px 0' }}>
-            <div className="shimmer" style={{ height: '40px', borderRadius: '6px' }}></div>
-            <div className="shimmer" style={{ height: '40px', borderRadius: '6px' }}></div>
-            <div className="shimmer" style={{ height: '40px', borderRadius: '6px' }}></div>
+          <div style={{ padding: '28px 0', display: 'flex', justifyContent: 'center' }}>
+            <LoadingState compact message="Carregando extrato..." />
           </div>
         ) : filteredExpenses.length === 0 ? (
           <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-muted)' }}>

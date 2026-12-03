@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { getMonthData } from '../services/api';
 import type { RawExpense, RawRecurringRule } from '../services/api';
 import type { AppTab } from '../App';
+import { LoadingState } from './LoadingState';
 import {
   TrendingUp,
   TrendingDown,
@@ -216,20 +217,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const recentExpenses = allExpenses.slice(0, 5);
 
   if (loading && !data) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div className="shimmer" style={{ height: '190px', borderRadius: '16px' }} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          <div className="shimmer" style={{ height: '100px', borderRadius: '16px' }} />
-          <div className="shimmer" style={{ height: '100px', borderRadius: '16px' }} />
-        </div>
-        <div className="shimmer" style={{ height: '260px', borderRadius: '16px' }} />
-      </div>
-    );
+    return <LoadingState message="Carregando resumo do mês..." />;
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
+      {loading && <LoadingState compact message="Atualizando dados..." />}
       {error && (
         <div style={{
           display: 'flex',
