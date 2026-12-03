@@ -25,6 +25,8 @@ interface HistoryPanelProps {
   url: string;
   token: string;
   currentUser: 'Wesley' | 'Luana';
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
 }
 
 interface NormalizedExpense {
@@ -43,13 +45,23 @@ interface NormalizedExpense {
 
 const DEFAULT_TAGS = ['Alimentação', 'Lazer', 'Transporte', 'Saúde', 'Moradia', 'Educação', 'Supermercado', 'Pets', 'Outros'];
 
-export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
-  const [selectedMonth, setSelectedMonth] = useState(() => {
+export const HistoryPanel: React.FC<HistoryPanelProps> = ({
+  url,
+  token,
+  selectedMonth: controlledMonth,
+  onMonthChange
+}) => {
+  const [internalMonth, setInternalMonth] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
   });
+  const selectedMonth = controlledMonth || internalMonth;
+  const setSelectedMonth = (next: string) => {
+    if (onMonthChange) onMonthChange(next);
+    else setInternalMonth(next);
+  };
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -368,7 +380,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
             borderRadius: '6px',
             border: 'none',
             backgroundColor: viewTab === 'expenses' ? 'var(--color-primary)' : 'transparent',
-            color: viewTab === 'expenses' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+            color: viewTab === 'expenses' ? 'var(--text-on-primary)' : 'var(--text-muted)',
             fontWeight: '600',
             fontSize: '0.9rem',
             cursor: 'pointer',
@@ -393,7 +405,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
             borderRadius: '6px',
             border: 'none',
             backgroundColor: viewTab === 'receivables' ? 'var(--color-primary)' : 'transparent',
-            color: viewTab === 'receivables' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+            color: viewTab === 'receivables' ? 'var(--text-on-primary)' : 'var(--text-muted)',
             fontWeight: '600',
             fontSize: '0.9rem',
             cursor: 'pointer',
@@ -469,7 +481,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
                   borderRadius: '6px',
                   border: 'none',
                   background: isActive ? 'var(--color-primary)' : 'transparent',
-                  color: isActive ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+                  color: isActive ? 'var(--text-on-primary)' : 'var(--text-muted)',
                   fontSize: '0.85rem',
                   fontWeight: isActive ? 'bold' : 'normal',
                   cursor: 'pointer',
@@ -697,7 +709,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
           left: 0,
           width: '100%',
           height: '100%',
-          backgroundColor: 'rgba(0,0,0,0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -899,7 +911,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ url, token }) => {
           left: 0,
           width: '100%',
           height: '100%',
-          backgroundColor: 'rgba(0,0,0,0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',

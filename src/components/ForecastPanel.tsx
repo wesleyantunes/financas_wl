@@ -196,7 +196,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
               borderRadius: '6px',
               border: 'none',
               backgroundColor: horizonDays === h ? 'var(--color-primary)' : 'transparent',
-              color: horizonDays === h ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: horizonDays === h ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: '600',
               fontSize: '0.9rem',
               cursor: 'pointer',
@@ -269,7 +269,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
                       <stop offset="95%" stopColor="#00db75" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.05)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} tickLine={false} interval={Math.ceil(horizonDays / 10)} />
                   <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} tickFormatter={(val) => `R$${val}`} />
                   <Tooltip

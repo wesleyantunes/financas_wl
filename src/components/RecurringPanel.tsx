@@ -8,16 +8,29 @@ interface RecurringPanelProps {
   url: string;
   token: string;
   currentUser: 'Wesley' | 'Luana';
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
 }
 
-export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, currentUser }) => {
+export const RecurringPanel: React.FC<RecurringPanelProps> = ({
+  url,
+  token,
+  currentUser,
+  selectedMonth: controlledMonth,
+  onMonthChange
+}) => {
   const [recurringType, setRecurringType] = useState<'expense' | 'receivable'>('expense');
-  const [selectedMonth, setSelectedMonth] = useState(() => {
+  const [internalMonth, setInternalMonth] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
   });
+  const selectedMonth = controlledMonth || internalMonth;
+  const setSelectedMonth = (next: string) => {
+    if (onMonthChange) onMonthChange(next);
+    else setInternalMonth(next);
+  };
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -513,7 +526,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
             borderRadius: '6px',
             border: 'none',
             backgroundColor: recurringType === 'expense' ? 'var(--color-primary)' : 'transparent',
-            color: recurringType === 'expense' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+            color: recurringType === 'expense' ? 'var(--text-on-primary)' : 'var(--text-muted)',
             fontWeight: '600',
             fontSize: '0.9rem',
             cursor: 'pointer',
@@ -535,7 +548,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
             borderRadius: '6px',
             border: 'none',
             backgroundColor: recurringType === 'receivable' ? 'var(--color-primary)' : 'transparent',
-            color: recurringType === 'receivable' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+            color: recurringType === 'receivable' ? 'var(--text-on-primary)' : 'var(--text-muted)',
             fontWeight: '600',
             fontSize: '0.9rem',
             cursor: 'pointer',
@@ -636,7 +649,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
                       borderRadius: '8px',
                       border: 'none',
                       background: isActive ? 'var(--color-primary)' : 'transparent',
-                      color: isActive ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+                      color: isActive ? 'var(--text-on-primary)' : 'var(--text-muted)',
                       fontWeight: isActive ? '700' : '500',
                       fontSize: '0.85rem',
                       cursor: 'pointer',
@@ -654,7 +667,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
                         padding: '2px 6px',
                         borderRadius: '10px',
                         background: isActive ? 'rgba(0, 0, 0, 0.15)' : 'var(--color-danger)',
-                        color: isActive ? 'hsl(140, 10%, 4%)' : '#fff',
+                        color: isActive ? 'var(--text-on-primary)' : '#fff',
                         fontWeight: 'bold'
                       }}>
                         {count}
@@ -716,7 +729,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
           left: 0,
           width: '100%',
           height: '100%',
-          backgroundColor: 'rgba(0,0,0,0.7)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -823,7 +836,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({ url, token, curr
           left: 0,
           width: '100%',
           height: '100%',
-          backgroundColor: 'rgba(0,0,0,0.7)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',

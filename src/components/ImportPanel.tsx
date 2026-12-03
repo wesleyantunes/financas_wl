@@ -340,7 +340,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
               borderRadius: '6px',
               border: 'none',
               backgroundColor: importMode === opt.key ? 'var(--color-primary)' : 'transparent',
-              color: importMode === opt.key ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: importMode === opt.key ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: 600,
               fontSize: '0.85rem',
               cursor: 'pointer',

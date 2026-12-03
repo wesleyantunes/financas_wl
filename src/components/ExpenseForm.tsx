@@ -1,21 +1,31 @@
 import React, { useState } from 'react';
 import { addExpenses } from '../services/api';
-import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard } from 'lucide-react';
+import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
 
 interface ExpenseFormProps {
   url: string;
   token: string;
   currentUser: 'Wesley' | 'Luana';
+  isModal?: boolean;
+  defaultMonth?: string;
+  onSaved?: () => void;
+  onClose?: () => void;
 }
 
-const DEFAULT_TAGS = ['Alimentação', 'Lazer', 'Transporte', 'Saúde', 'Moradia', 'Educação', 'Supermercado', 'Veículo', 'Pets', 'Outros'];
+const DEFAULT_TAGS = ['Alimentação', 'Supermercado', 'Moradia', 'Veículo', 'Lazer', 'Saúde', 'Pets', 'Investimentos', 'Educação', 'Transporte', 'Outros'];
 const RECEIVABLE_TAGS = ['Salário', 'Freelance', 'Rendimentos', 'Outros'];
 
-export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUser }) => {
+const getInitialDate = (defaultMonth?: string) => {
+  const today = new Date().toISOString().split('T')[0];
+  if (!defaultMonth || today.startsWith(defaultMonth)) return today;
+  return `${defaultMonth}-01`;
+};
+
+export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUser, isModal = false, defaultMonth, onSaved, onClose }) => {
   const [entryType, setEntryType] = useState<'expense' | 'receivable'>('expense');
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getInitialDate(defaultMonth));
   const [selectedTag, setSelectedTag] = useState(DEFAULT_TAGS[0]);
   const [isShared, setIsShared] = useState(false);
   const [wesleySplit, setWesleySplit] = useState(50);
@@ -138,7 +148,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       // Limpeza do formulário
       setDescription('');
       setValue('');
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(getInitialDate(defaultMonth));
       setSelectedTag(entryType === 'expense' ? DEFAULT_TAGS[0] : RECEIVABLE_TAGS[0]);
       setIsShared(false);
       setWesleySplit(50);
@@ -146,9 +156,13 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       setInstallments('2');
       setPaymentMethod('Pix');
 
+      if (onSaved) {
+        onSaved();
+      }
+
       setTimeout(() => {
         setToastMessage('');
-      }, 3000);
+      }, 2500);
 
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ocorreu um erro ao enviar o lançamento.');
@@ -169,39 +183,58 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           transform: 'translateX(-50%)',
           backgroundColor: 'var(--bg-secondary)',
           border: '1px solid var(--color-primary)',
-          borderRadius: '8px',
-          padding: '12px 24px',
+          borderRadius: '12px',
+          padding: '12px 20px',
           color: 'var(--color-primary)',
-          boxShadow: 'var(--shadow-md)',
-          zIndex: 1000,
+          boxShadow: 'var(--shadow-lg)',
+          zIndex: 2000,
           display: 'flex',
           alignItems: 'center',
-          gap: '10px',
-          animation: 'fade-in 0.3s ease'
+          gap: '10px'
         }}>
           <CheckCircle2 size={18} />
-          <span style={{ fontWeight: '500' }}>{toastMessage}</span>
+          <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{toastMessage}</span>
         </div>
       )}
 
-      <div className="glass-card" style={{ width: '100%' }}>
-        <h2 style={{ fontSize: '1.5rem', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Landmark size={24} style={{ color: 'var(--color-primary)' }} />
-          Novo Lançamento
-        </h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
-          Inserindo na aba de <strong style={{ color: 'var(--text-title)' }}>
-            {entryType === 'expense' ? `Despesas [${currentUser}]` : `Recebimentos [${currentUser}]`}
-          </strong>
-        </p>
+      <div className={isModal ? '' : 'glass-card'} style={{ width: '100%', padding: isModal ? '24px' : undefined }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+          <div>
+            <h2 style={{ fontSize: '1.3rem', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Landmark size={20} style={{ color: 'var(--color-primary)' }} />
+              Novo Lançamento
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              Lançando como <strong style={{ color: 'var(--text-title)' }}>{currentUser}</strong>
+            </p>
+          </div>
+          {isModal && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-ghost"
+              aria-label="Fechar"
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+          )}
+        </div>
 
         {/* Switch Despesa/Recebimento */}
         <div style={{
           display: 'flex',
-          backgroundColor: 'var(--bg-secondary)',
-          borderRadius: '8px',
+          backgroundColor: 'var(--bg-tertiary)',
+          borderRadius: '12px',
           padding: '4px',
-          border: '1px solid var(--border-glass)',
           marginBottom: '20px'
         }}>
           <button
@@ -209,15 +242,15 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             onClick={() => handleEntryTypeChange('expense')}
             style={{
               flex: 1,
-              padding: '10px 16px',
-              borderRadius: '6px',
+              padding: '9px 14px',
+              borderRadius: '9px',
               border: 'none',
               backgroundColor: entryType === 'expense' ? 'var(--color-primary)' : 'transparent',
-              color: entryType === 'expense' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: entryType === 'expense' ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: '600',
               fontSize: '0.9rem',
               cursor: 'pointer',
-              transition: 'all 0.2s ease',
+              transition: 'all 0.15s ease',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -231,15 +264,15 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             onClick={() => handleEntryTypeChange('receivable')}
             style={{
               flex: 1,
-              padding: '10px 16px',
-              borderRadius: '6px',
+              padding: '9px 14px',
+              borderRadius: '9px',
               border: 'none',
               backgroundColor: entryType === 'receivable' ? 'var(--color-primary)' : 'transparent',
-              color: entryType === 'receivable' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: entryType === 'receivable' ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: '600',
               fontSize: '0.9rem',
               cursor: 'pointer',
-              transition: 'all 0.2s ease',
+              transition: 'all 0.15s ease',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

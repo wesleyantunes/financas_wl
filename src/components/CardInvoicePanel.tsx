@@ -30,6 +30,8 @@ interface CardInvoicePanelProps {
   url: string;
   token: string;
   currentUser: 'Wesley' | 'Luana';
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
 }
 
 interface NormalizedExpense {
@@ -47,13 +49,24 @@ interface NormalizedExpense {
 
 const DEFAULT_TAGS = ['Alimentação', 'Lazer', 'Transporte', 'Saúde', 'Moradia', 'Educação', 'Supermercado', 'Veículo', 'Pets', 'Outros'];
 
-export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, currentUser }) => {
-  const [selectedMonth, setSelectedMonth] = useState(() => {
+export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
+  url,
+  token,
+  currentUser,
+  selectedMonth: controlledMonth,
+  onMonthChange
+}) => {
+  const [internalMonth, setInternalMonth] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
   });
+  const selectedMonth = controlledMonth || internalMonth;
+  const setSelectedMonth = (next: string) => {
+    if (onMonthChange) onMonthChange(next);
+    else setInternalMonth(next);
+  };
 
   const [selectedCard, setSelectedCard] = useState<'Cartão Wesley' | 'Cartão Luana'>('Cartão Wesley');
   const [loading, setLoading] = useState(false);
@@ -526,7 +539,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
               borderRadius: '6px',
               border: 'none',
               backgroundColor: selectedCard === 'Cartão Wesley' ? 'var(--color-primary)' : 'transparent',
-              color: selectedCard === 'Cartão Wesley' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: selectedCard === 'Cartão Wesley' ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: '600',
               fontSize: '0.9rem',
               cursor: 'pointer',
@@ -548,7 +561,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
               borderRadius: '6px',
               border: 'none',
               backgroundColor: selectedCard === 'Cartão Luana' ? 'var(--color-primary)' : 'transparent',
-              color: selectedCard === 'Cartão Luana' ? 'hsl(140, 10%, 4%)' : 'var(--text-muted)',
+              color: selectedCard === 'Cartão Luana' ? 'var(--text-on-primary)' : 'var(--text-muted)',
               fontWeight: '600',
               fontSize: '0.9rem',
               cursor: 'pointer',
@@ -801,7 +814,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
                 disabled={submitting}
                 style={{
                   backgroundColor: 'var(--color-primary)',
-                  color: 'hsl(140, 10%, 4%)'
+                  color: 'var(--text-on-primary)'
                 }}
               >
                 {submitting ? 'Gravando...' : 'Confirmar Lançamento'}
@@ -981,7 +994,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
           left: 0,
           width: '100vw',
           height: '100vh',
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -1134,7 +1147,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
                   disabled={saving}
                   style={{
                     backgroundColor: 'var(--color-primary)',
-                    color: 'hsl(140, 10%, 4%)'
+                    color: 'var(--text-on-primary)'
                   }}
                 >
                   {saving ? 'Gravando...' : 'Salvar Alterações'}
@@ -1153,7 +1166,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({ url, token, 
           left: 0,
           width: '100vw',
           height: '100vh',
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',

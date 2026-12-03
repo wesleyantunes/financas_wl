@@ -353,7 +353,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
                 type="submit"
                 className="btn animate-glow"
                 disabled={submitting}
-                style={{ backgroundColor: 'var(--color-primary)', color: 'hsl(140, 10%, 4%)' }}
+                style={{ backgroundColor: 'var(--color-primary)', color: 'var(--text-on-primary)' }}
               >
                 {submitting ? 'Salvando...' : 'Adicionar Orçamento'}
               </button>
@@ -440,7 +440,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
           left: 0,
           width: '100vw',
           height: '100vh',
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -509,7 +509,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
                   type="submit"
                   className="btn"
                   disabled={saving}
-                  style={{ backgroundColor: 'var(--color-primary)', color: 'hsl(140, 10%, 4%)' }}
+                  style={{ backgroundColor: 'var(--color-primary)', color: 'var(--text-on-primary)' }}
                 >
                   {saving ? 'Salvando...' : 'Salvar Alterações'}
                 </button>
@@ -527,7 +527,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
           left: 0,
           width: '100vw',
           height: '100vh',
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',

@@ -102,30 +102,35 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
       justifyContent: 'center',
       minHeight: '100vh',
       padding: '24px 16px',
-      background: 'radial-gradient(circle at 50% 30%, hsla(148, 100%, 36%, 0.08), transparent 70%)'
+      background: 'linear-gradient(180deg, #ECFDF5 0%, #F8FAFC 42%, #F8FAFC 100%)'
     }}>
       <div className="glass-card" style={{
         width: '100%',
-        maxWidth: '440px',
+        maxWidth: '420px',
         textAlign: 'center',
-        padding: '36px 28px'
+        padding: '36px 28px',
+        boxShadow: 'var(--shadow-lg)'
       }}>
         {/* Logo */}
         <div style={{
+          width: '56px',
+          height: '56px',
+          borderRadius: '16px',
+          background: 'var(--color-primary)',
+          color: '#FFFFFF',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '8px',
-          color: 'var(--color-primary)',
-          marginBottom: '12px'
+          marginBottom: '16px',
+          boxShadow: '0 8px 20px rgba(5, 150, 105, 0.25)'
         }}>
-          <Wallet size={38} />
+          <Wallet size={28} />
         </div>
-        <h1 style={{ fontSize: '2rem', marginBottom: '6px', letterSpacing: '-0.5px' }}>
-          Finanças<span> WL</span>
+        <h1 style={{ fontSize: '1.75rem', marginBottom: '6px', letterSpacing: '-0.03em' }}>
+          Finanças <span style={{ color: 'var(--color-primary)' }}>WL</span>
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
-          Gestão financeira do casal sincronizada na nuvem
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '26px' }}>
+          Controle financeiro simples e prático para o dia a dia
         </p>
 
         {/* Botão Google Login */}
@@ -138,24 +143,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '12px',
-            backgroundColor: 'var(--bg-secondary)',
+            backgroundColor: '#FFFFFF',
             border: '1px solid var(--border-glass)',
             color: 'var(--text-title)',
             padding: '12px 16px',
-            borderRadius: '8px',
+            borderRadius: '12px',
             fontSize: '0.95rem',
             fontWeight: '600',
             cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            marginBottom: '20px'
+            transition: 'all 0.15s ease',
+            marginBottom: '20px',
+            boxShadow: 'var(--shadow-sm)'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = 'var(--color-primary)';
-            e.currentTarget.style.boxShadow = '0 0 12px var(--color-primary-glow)';
+            e.currentTarget.style.backgroundColor = 'var(--bg-primary)';
+            e.currentTarget.style.borderColor = 'var(--border-active)';
           }}
           onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = '#FFFFFF';
             e.currentTarget.style.borderColor = 'var(--border-glass)';
-            e.currentTarget.style.boxShadow = 'none';
           }}
         >
           {/* Google Icon SVG */}
@@ -272,14 +278,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
 
           <button
             type="submit"
-            className="btn animate-glow"
+            className="btn btn-primary"
             disabled={loading}
             style={{
               width: '100%',
-              backgroundColor: 'var(--color-primary)',
-              color: 'hsl(140, 10%, 4%)',
-              fontWeight: '700',
-              marginTop: '8px'
+              marginTop: '6px',
+              padding: '12px 16px'
             }}
           >
             {loading ? (
