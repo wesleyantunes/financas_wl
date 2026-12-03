@@ -29,7 +29,9 @@ import {
   ChevronRight,
   ChevronDown,
   LayoutGrid,
-  X
+  X,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 export type AppTab =
@@ -82,6 +84,17 @@ function App() {
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showExtraSidebar, setShowExtraSidebar] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('finance_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('finance_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -362,6 +375,30 @@ function App() {
                 </button>
               </div>
             )}
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
+              title={theme === 'light' ? 'Tema escuro' : 'Tema claro'}
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-glass)',
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-main)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
 
             {/* User Toggle Switch */}
             <div style={{

@@ -478,8 +478,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <Tooltip
                       formatter={(val: unknown) => formatBRL(Number(val) || 0)}
                       contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E2E8F0',
+                        backgroundColor: 'var(--bg-secondary)',
+                        borderColor: 'var(--border-glass)',
+                        color: 'var(--text-title)',
                         borderRadius: '10px',
                         boxShadow: 'var(--shadow-md)',
                         fontSize: '0.85rem'

@@ -30,10 +30,51 @@
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 4px 16px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
   --shadow-lg: 0 20px 40px -12px rgba(15, 23, 42, 0.16);
+  --bg-topbar: rgba(255, 255, 255, 0.88);
+  --bg-bottom-nav: rgba(255, 255, 255, 0.96);
+  --shimmer-base: #F1F5F9;
+  --shimmer-highlight: #E2E8F0;
+  --auth-bg: linear-gradient(180deg, #ECFDF5 0%, #F8FAFC 42%, #F8FAFC 100%);
 
   /* Fonts */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-title: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+:root[data-theme='dark'] {
+  --bg-primary: #0B1120;
+  --bg-secondary: #111827;
+  --bg-tertiary: #1E293B;
+  --bg-glass: rgba(17, 24, 39, 0.88);
+  --bg-glass-card: #111827;
+
+  --color-primary: #10B981;
+  --color-primary-hover: #059669;
+  --color-primary-glow: rgba(16, 185, 129, 0.18);
+  --color-primary-soft: rgba(16, 185, 129, 0.14);
+  --text-on-primary: #042F2E;
+
+  --border-glass: #1F2937;
+  --border-active: #334155;
+
+  --text-main: #CBD5E1;
+  --text-muted: #94A3B8;
+  --text-title: #F8FAFC;
+
+  --color-danger: #F87171;
+  --color-danger-glow: rgba(248, 113, 113, 0.14);
+  --color-warning: #FBBF24;
+  --color-warning-soft: rgba(251, 191, 36, 0.14);
+  --color-success: #10B981;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 20px -2px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 44px -10px rgba(0, 0, 0, 0.65);
+  --bg-topbar: rgba(17, 24, 39, 0.88);
+  --bg-bottom-nav: rgba(17, 24, 39, 0.96);
+  --shimmer-base: #1E293B;
+  --shimmer-highlight: #334155;
+  --auth-bg: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, #0B1120 42%, #0B1120 100%);
 }
 
 /* Reset */
@@ -216,9 +257,9 @@ a:hover {
 .shimmer {
   background: linear-gradient(
     90deg,
-    #F1F5F9 25%,
-    #E2E8F0 50%,
-    #F1F5F9 75%
+    var(--shimmer-base) 25%,
+    var(--shimmer-highlight) 50%,
+    var(--shimmer-base) 75%
   );
   background-size: 200% 100%;
   animation: loading-shimmer 1.5s infinite;
@@ -318,7 +359,7 @@ a:hover {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--bg-topbar);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-glass);
@@ -429,13 +470,13 @@ a:hover {
     bottom: 0;
     left: 0;
     right: 0;
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--bg-bottom-nav);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border-glass);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     z-index: 80;
-    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
   }
 
   .mobile-nav-btn {

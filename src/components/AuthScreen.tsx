@@ -102,7 +102,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
       justifyContent: 'center',
       minHeight: '100vh',
       padding: '24px 16px',
-      background: 'linear-gradient(180deg, #ECFDF5 0%, #F8FAFC 42%, #F8FAFC 100%)'
+      background: 'var(--auth-bg)'
     }}>
       <div className="glass-card" style={{
         width: '100%',
@@ -143,7 +143,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '12px',
-            backgroundColor: '#FFFFFF',
+            backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-glass)',
             color: 'var(--text-title)',
             padding: '12px 16px',
@@ -156,11 +156,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = () => {
             boxShadow: 'var(--shadow-sm)'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--bg-primary)';
+            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
             e.currentTarget.style.borderColor = 'var(--border-active)';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = '#FFFFFF';
+            e.currentTarget.style.backgroundColor = 'var(--bg-secondary)';
             e.currentTarget.style.borderColor = 'var(--border-glass)';
           }}
         >
