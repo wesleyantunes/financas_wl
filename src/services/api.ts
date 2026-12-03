@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { getInvoiceCycleRange } from '../utils/cardBilling';
+import { getInvoiceCycleRange, isCardPaymentMethod } from '../utils/cardBilling';
 
 export interface RawExpense {
   ID?: string;
@@ -657,12 +657,17 @@ export async function getMonthData(
     const lastDay = new Date(year, mIndex, 0).getDate();
     const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
 
+    // Para despesas de cartão, a competência do mês M inclui compras do ciclo da fatura (27/M-2 até 26/M-1)
+    const { startDate: cardCycleStart, endDate: cardCycleEnd } = getInvoiceCycleRange(month);
+    const queryStartDate = cardCycleStart < startDate ? cardCycleStart : startDate;
+    const queryEndDate = cardCycleEnd > endDate ? cardCycleEnd : endDate;
+
     const [expensesRes, incomesRes, recurringRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*')
-        .gte('date', startDate)
-        .lte('date', endDate)
+        .gte('date', queryStartDate)
+        .lte('date', queryEndDate)
         .order('date', { ascending: false }),
       supabase
         .from('incomes')
@@ -680,7 +685,13 @@ export async function getMonthData(
     if (incomesRes.error) throw incomesRes.error;
     if (recurringRes.error) throw recurringRes.error;
 
-    const allExpenses = (expensesRes.data || []) as DbExpense[];
+    const rawExpenses = (expensesRes.data || []) as DbExpense[];
+    const allExpenses = rawExpenses.filter((e) => {
+      if (isCardPaymentMethod(e.payment_method)) {
+        return e.date >= cardCycleStart && e.date <= cardCycleEnd;
+      }
+      return e.date >= startDate && e.date <= endDate;
+    });
     const allIncomes = (incomesRes.data || []) as DbIncome[];
     const allRecurring = (recurringRes.data || []) as DbRecurringRule[];
 

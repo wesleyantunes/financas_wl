@@ -1,6 +1,13 @@
 export const CARD_CLOSING_DAY = 26;
 export const CARD_DUE_DAY = 10;
 
+export const CARD_PAYMENT_METHODS = ['Cartão Wesley', 'Cartão Luana'] as const;
+
+export function isCardPaymentMethod(method: string | undefined | null): boolean {
+  if (!method) return false;
+  return method === 'Cartão Wesley' || method === 'Cartão Luana';
+}
+
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 const toYMD = (d: Date): string =>

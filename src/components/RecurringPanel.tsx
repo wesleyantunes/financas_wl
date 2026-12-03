@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getMonthData, addExpenses, updateRecurringRule, deleteRecurringRule } from '../services/api';
 import type { RawExpense, RawRecurringRule } from '../services/api';
+import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
 import { RecurringConfig } from './RecurringConfig';
 import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2 } from 'lucide-react';
 
@@ -801,6 +802,23 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                     <option value="Cartão Luana">Cartão Luana</option>
                     <option value="Boleto">Boleto</option>
                   </select>
+                  {(confirmPaymentMethod === 'Cartão Wesley' || confirmPaymentMethod === 'Cartão Luana') && (() => {
+                    const info = getInvoiceDueMonthForPurchase(confirmDate);
+                    if (!info) return null;
+                    return (
+                      <div style={{
+                        marginTop: '6px',
+                        fontSize: '0.78rem',
+                        color: 'var(--color-primary)',
+                        background: 'var(--color-primary-soft)',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        fontWeight: 500
+                      }}>
+                        Fatura e competência de <strong>{info.monthLabel}</strong> (vence {info.dueDateFormatted})
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
