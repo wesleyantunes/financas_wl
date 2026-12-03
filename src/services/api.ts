@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { getInvoiceCycleRange } from '../utils/cardBilling';
 
 export interface RawExpense {
   ID?: string;
@@ -766,6 +767,61 @@ export async function getMonthData(
     };
   } catch (error) {
     console.error('Erro ao buscar dados do mês:', error);
+    throw error;
+  }
+}
+
+/**
+ * Busca os itens de uma fatura de cartão pelo mês de vencimento (YYYY-MM),
+ * respeitando o ciclo de fechamento (dia 27 de M-2 até dia 26 de M-1).
+ */
+export async function getCardInvoiceExpenses(
+  dueMonth: string,
+  paymentMethod: string
+): Promise<{
+  success: boolean;
+  wesleyExpenses: RawExpense[];
+  luanaExpenses: RawExpense[];
+}> {
+  try {
+    const { startDate, endDate } = getInvoiceCycleRange(dueMonth);
+
+    const { data, error } = await supabase
+      .from('expenses')
+      .select('*')
+      .eq('payment_method', paymentMethod)
+      .gte('date', startDate)
+      .lte('date', endDate)
+      .order('date', { ascending: false });
+
+    if (error) throw error;
+
+    const allExpenses = (data || []) as DbExpense[];
+
+    const mapExpenseToRaw = (exp: DbExpense): RawExpense => ({
+      ID: exp.id,
+      id: exp.id,
+      Data: exp.date,
+      data: exp.date,
+      Descrição: exp.description,
+      desc: exp.description,
+      Valor: Number(exp.value),
+      valor: Number(exp.value),
+      Tag: exp.tag,
+      tag: exp.tag,
+      Compartilhado: exp.is_shared,
+      'ID Parcelamento': exp.installment_group_id || '',
+      'Meio de Pagamento': exp.payment_method || 'Pix',
+      meioPagamento: exp.payment_method || 'Pix'
+    });
+
+    return {
+      success: true,
+      wesleyExpenses: allExpenses.filter((e) => e.user_owner === 'Wesley').map(mapExpenseToRaw),
+      luanaExpenses: allExpenses.filter((e) => e.user_owner === 'Luana').map(mapExpenseToRaw)
+    };
+  } catch (error) {
+    console.error('Erro ao buscar fatura do cartão:', error);
     throw error;
   }
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { addExpenses } from '../services/api';
+import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
 import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
 
 interface ExpenseFormProps {
@@ -397,6 +398,23 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 <option value="Cartão Luana">Cartão Luana</option>
                 <option value="Boleto">Boleto</option>
               </select>
+              {(paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana') && (() => {
+                const invoiceInfo = getInvoiceDueMonthForPurchase(date);
+                if (!invoiceInfo) return null;
+                return (
+                  <div style={{
+                    marginTop: '6px',
+                    fontSize: '0.78rem',
+                    color: 'var(--color-primary)',
+                    background: 'var(--color-primary-soft)',
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    fontWeight: 500
+                  }}>
+                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia 26 · vence {invoiceInfo.dueDateFormatted})
+                  </div>
+                );
+              })()}
             </div>
           )}
 

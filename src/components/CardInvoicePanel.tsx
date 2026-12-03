@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  getMonthData, 
+  getCardInvoiceExpenses, 
   addExpenses, 
   deleteExpense, 
   updateExpense, 
@@ -8,6 +8,7 @@ import {
   updateInstallments 
 } from '../services/api';
 import type { RawExpense } from '../services/api';
+import { getInvoiceCycleRange } from '../utils/cardBilling';
 import { 
   Calendar, 
   ChevronLeft, 
@@ -77,7 +78,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   // Form States
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
-  const [date, setDate] = useState(`${selectedMonth}-01`);
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedTag, setSelectedTag] = useState(DEFAULT_TAGS[0]);
   const [isShared, setIsShared] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
@@ -104,7 +105,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     setLoading(true);
     setError('');
     try {
-      const res = await getMonthData(url, token, selectedMonth);
+      const res = await getCardInvoiceExpenses(selectedMonth, selectedCard);
       
       const parseList = (list: RawExpense[], owner: 'Wesley' | 'Luana'): NormalizedExpense[] => {
         return (list || []).map(exp => {
@@ -159,7 +160,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [url, token, selectedMonth, selectedCard]);
+  }, [selectedMonth, selectedCard]);
 
   useEffect(() => {
     let active = true;
@@ -395,7 +396,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       // Limpeza do formulário
       setDescription('');
       setValue('');
-      setDate(`${selectedMonth}-01`);
+      setDate(new Date().toISOString().split('T')[0]);
       setSelectedTag(DEFAULT_TAGS[0]);
       setIsShared(false);
       setIsInstallment(false);
@@ -519,6 +520,17 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           >
             <ChevronRight size={20} />
           </button>
+        </div>
+
+        <div style={{
+          fontSize: '0.8rem',
+          color: 'var(--text-muted)',
+          background: 'var(--bg-tertiary)',
+          padding: '5px 12px',
+          borderRadius: '999px',
+          fontWeight: 500
+        }}>
+          {getInvoiceCycleRange(selectedMonth).cycleLabel}
         </div>
 
         {/* Seleção do Cartão */}
