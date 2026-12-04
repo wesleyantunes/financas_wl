@@ -12,6 +12,8 @@ import {
 import type { RawExpense } from '../services/api';
 import { getInvoiceCycleRange } from '../utils/cardBilling';
 import { LoadingState } from './LoadingState';
+import { TagMultiSelect } from './TagMultiSelect';
+import { parseTags, serializeTags } from '../utils/tags';
 import { 
   Calendar, 
   ChevronLeft, 
@@ -734,21 +736,18 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 />
               </div>
 
-              {/* Tag */}
-              <div className="form-group">
+              {/* Tag (múltipla seleção) */}
+              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <TagIcon size={14} />
-                  Categoria
+                  Categorias
                 </label>
-                <select
-                  className="form-control"
-                  value={selectedTag}
-                  onChange={e => setSelectedTag(e.target.value)}
-                >
-                  {availableTags.map(t => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+                <TagMultiSelect
+                  options={availableTags}
+                  selected={parseTags(selectedTag)}
+                  onChange={(next) => setSelectedTag(serializeTags(next))}
+                  disabled={submitting}
+                />
               </div>
             </div>
 
@@ -1090,18 +1089,15 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 />
               </div>
 
-              {/* Tag */}
+              {/* Tag (múltipla seleção) */}
               <div className="form-group">
-                <label className="form-label">Categoria</label>
-                <select
-                  className="form-control"
-                  value={editTag}
-                  onChange={e => setEditTag(e.target.value)}
-                >
-                  {availableTags.map(t => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+                <label className="form-label">Categorias</label>
+                <TagMultiSelect
+                  options={availableTags}
+                  selected={parseTags(editTag)}
+                  onChange={(next) => setEditTag(serializeTags(next))}
+                  disabled={saving}
+                />
               </div>
 
               {/* Compartilhado */}

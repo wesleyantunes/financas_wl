@@ -6,6 +6,8 @@ import {
   DEFAULT_INCOME_TAGS
 } from '../services/api';
 import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
+import { TagMultiSelect } from './TagMultiSelect';
+import { parseTags, serializeTags } from '../utils/tags';
 import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
 
 interface ExpenseFormProps {
@@ -162,10 +164,10 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
 
       // Feedback de Sucesso
       setToastMessage(
-        entryType === 'receivable' 
-          ? 'Recebimento cadastrado com sucesso!' 
-          : isInstallment 
-            ? `${parsedInstallments} parcelas gravadas com sucesso!` 
+        entryType === 'receivable'
+          ? 'Recebimento cadastrado com sucesso!'
+          : isInstallment
+            ? `${parsedInstallments} parcelas gravadas com sucesso!`
             : 'Despesa cadastrada com sucesso!'
       );
 
@@ -381,24 +383,18 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             />
           </div>
 
-          {/* Categoria / Tag */}
+          {/* Categoria / Tag (múltipla seleção) */}
           <div className="form-group">
-            <label className="form-label" htmlFor="expense-tag">
+            <label className="form-label">
               <Tag size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-              Categoria (Tag)
+              Categorias (Tag)
             </label>
-            <select
-              id="expense-tag"
-              className="form-control"
-              value={selectedTag}
-              onChange={(e) => setSelectedTag(e.target.value)}
+            <TagMultiSelect
+              options={tagsList}
+              selected={parseTags(selectedTag)}
+              onChange={(next) => setSelectedTag(serializeTags(next))}
               disabled={submitting}
-              style={{ cursor: 'pointer' }}
-            >
-              {tagsList.map(tag => (
-                <option key={tag} value={tag}>{tag}</option>
-              ))}
-            </select>
+            />
           </div>
 
           {/* Meio de Pagamento (somente para despesas) */}

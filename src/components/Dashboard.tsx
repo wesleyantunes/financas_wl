@@ -205,10 +205,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const projectedBalance = projectedIncome - projectedExpense;
   const committedPct = projectedIncome > 0 ? Math.min(100, Math.round((projectedExpense / projectedIncome) * 100)) : 0;
 
-  // Gastos por Categoria
+  // Gastos por Categoria (usa a categoria principal quando houver múltiplas tags)
   const categoryMap: Record<string, number> = {};
   allExpenses.forEach((exp) => {
-    categoryMap[exp.tag] = (categoryMap[exp.tag] || 0) + exp.value;
+    const primaryTag = exp.tag.split(',')[0]?.trim() || 'Outros';
+    categoryMap[primaryTag] = (categoryMap[primaryTag] || 0) + exp.value;
   });
   const pieData = Object.entries(categoryMap)
     .map(([name, value]) => ({ name, value: parseFloat(value.toFixed(2)) }))

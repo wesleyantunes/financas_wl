@@ -11,6 +11,8 @@ import {
 } from '../services/api';
 import type { RawExpense } from '../services/api';
 import { LoadingState } from './LoadingState';
+import { TagMultiSelect } from './TagMultiSelect';
+import { parseTags, serializeTags } from '../utils/tags';
 import { 
   Calendar, 
   ChevronLeft, 
@@ -785,22 +787,15 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                 />
               </div>
 
-              {/* Categoria */}
+              {/* Categoria (múltipla seleção) */}
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Categoria / Tag</label>
-                <select
-                  className="form-control"
-                  value={editTag}
-                  onChange={(e) => setEditTag(e.target.value)}
+                <label className="form-label">Categorias / Tags</label>
+                <TagMultiSelect
+                  options={viewTab === 'expenses' ? expenseTags : incomeTags}
+                  selected={parseTags(editTag)}
+                  onChange={(next) => setEditTag(serializeTags(next))}
                   disabled={saving}
-                >
-                  {Array.from(new Set([
-                    ...(viewTab === 'expenses' ? expenseTags : incomeTags),
-                    ...(editTag ? [editTag] : [])
-                  ])).map(t => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+                />
               </div>
 
               {/* Meio de Pagamento (somente para despesas) */}
