@@ -509,34 +509,52 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           )}
 
           {/* Divisão da Despesa Compartilhada */}
-          {entryType === 'expense' && isShared && (
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              padding: '14px 16px',
-              backgroundColor: 'var(--bg-secondary)',
-              border: '1px solid var(--border-glass)',
-              borderRadius: '8px',
-              animation: 'fade-in 0.2s ease'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 500 }}>
-                <span style={{ color: '#00b4d8' }}>Wesley {wesleySplit}%</span>
-                <span style={{ color: 'var(--text-muted)' }}>Divisão</span>
-                <span style={{ color: '#ff007f' }}>Luana {100 - wesleySplit}%</span>
+          {entryType === 'expense' && isShared && (() => {
+            const totalNumeric = parseFloat(value) || 0;
+            const wesleyAmount = (totalNumeric * wesleySplit) / 100;
+            const luanaAmount = (totalNumeric * (100 - wesleySplit)) / 100;
+            const fmtBRL = (v: number) =>
+              new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+            return (
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                padding: '14px 16px',
+                backgroundColor: 'var(--bg-secondary)',
+                border: '1px solid var(--border-glass)',
+                borderRadius: '8px',
+                animation: 'fade-in 0.2s ease'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', fontWeight: 500 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                    <span style={{ color: '#00b4d8', fontWeight: 600 }}>Wesley {wesleySplit}%</span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
+                      {fmtBRL(wesleyAmount)}
+                    </span>
+                  </div>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Divisão</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    <span style={{ color: '#ff007f', fontWeight: 600 }}>Luana {100 - wesleySplit}%</span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
+                      {fmtBRL(luanaAmount)}
+                    </span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={wesleySplit}
+                  onChange={(e) => setWesleySplit(Number(e.target.value))}
+                  disabled={submitting}
+                  style={{ width: '100%', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
+                />
               </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={wesleySplit}
-                onChange={(e) => setWesleySplit(Number(e.target.value))}
-                disabled={submitting}
-                style={{ width: '100%', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
-              />
-            </div>
-          )}
+            );
+          })()}
 
           {/* Campos Adicionais de Parcelamento */}
           {entryType === 'expense' && isInstallment && (
