@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   getCardInvoiceExpenses, 
+  getCategories,
+  DEFAULT_EXPENSE_TAGS,
   addExpenses, 
   deleteExpense, 
   updateExpense, 
@@ -49,8 +51,6 @@ interface NormalizedExpense {
   raw: RawExpense;
 }
 
-const DEFAULT_TAGS = ['Alimentação', 'Lazer', 'Transporte', 'Saúde', 'Moradia', 'Educação', 'Supermercado', 'Veículo', 'Pets', 'Outros'];
-
 export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   url,
   token,
@@ -79,8 +79,24 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   // Form States
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
+  const [availableTags, setAvailableTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [selectedTag, setSelectedTag] = useState(DEFAULT_TAGS[0]);
+  const [selectedTag, setSelectedTag] = useState(DEFAULT_EXPENSE_TAGS[0]);
+
+  useEffect(() => {
+    let active = true;
+    getCategories().then((res) => {
+      if (!active) return;
+      const exp = res.categories.filter((c) => c.type === 'expense' && c.active).map((c) => c.name);
+      if (exp.length > 0) {
+        setAvailableTags(exp);
+        setSelectedTag((prev) => (exp.includes(prev) ? prev : exp[0]));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [isShared, setIsShared] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
   const [installments, setInstallments] = useState('2');
@@ -398,7 +414,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       setDescription('');
       setValue('');
       setDate(new Date().toISOString().split('T')[0]);
-      setSelectedTag(DEFAULT_TAGS[0]);
+      setSelectedTag(availableTags[0] || 'Outros');
       setIsShared(false);
       setIsInstallment(false);
       setInstallments('2');
@@ -729,7 +745,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                   value={selectedTag}
                   onChange={e => setSelectedTag(e.target.value)}
                 >
-                  {DEFAULT_TAGS.map(t => (
+                  {availableTags.map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
@@ -1082,7 +1098,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                   value={editTag}
                   onChange={e => setEditTag(e.target.value)}
                 >
-                  {DEFAULT_TAGS.map(t => (
+                  {availableTags.map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>

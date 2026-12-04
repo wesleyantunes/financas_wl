@@ -13,6 +13,7 @@ import { SettlementPanel } from './components/SettlementPanel';
 import { ForecastPanel } from './components/ForecastPanel';
 import { ComparisonPanel } from './components/ComparisonPanel';
 import { ImportPanel } from './components/ImportPanel';
+import { CategoriesPanel } from './components/CategoriesPanel';
 import {
   Wallet,
   LogOut,
@@ -26,6 +27,7 @@ import {
   TrendingUp,
   BarChart2,
   Upload,
+  Tags,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -40,6 +42,7 @@ export type AppTab =
   | 'recurring'
   | 'cards'
   | 'history'
+  | 'categories'
   | 'forecast'
   | 'comparison'
   | 'settlement'
@@ -51,6 +54,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   recurring: 'Contas Recorrentes',
   cards: 'Cartões de Crédito',
   history: 'Extrato',
+  categories: 'Categorias (Tags)',
   forecast: 'Previsão de Saldo',
   comparison: 'Comparar Meses',
   settlement: 'Acerto do Casal',
@@ -245,6 +249,7 @@ function App() {
   ];
 
   const extraNav: { id: AppTab; label: string; desc: string; icon: React.ReactNode }[] = [
+    { id: 'categories', label: 'Categorias', desc: 'Cadastrar e inativar tags', icon: <Tags size={18} /> },
     { id: 'forecast', label: 'Previsão', desc: 'Saldo projetado 30/60/90d', icon: <TrendingUp size={18} /> },
     { id: 'comparison', label: 'Comparar', desc: 'Evolução entre meses', icon: <BarChart2 size={18} /> },
     { id: 'settlement', label: 'Acerto', desc: 'Divisão entre o casal', icon: <Scale size={18} /> },
@@ -572,6 +577,7 @@ function App() {
             />
           )}
 
+          {activeTab === 'categories' && <CategoriesPanel key={`categories-${refreshKey}`} />}
           {activeTab === 'forecast' && <ForecastPanel key={`forecast-${refreshKey}`} url="" token="" />}
           {activeTab === 'comparison' && <ComparisonPanel key={`comparison-${refreshKey}`} url="" token="" />}
           {activeTab === 'settlement' && <SettlementPanel key={`settlement-${refreshKey}`} url="" token="" />}

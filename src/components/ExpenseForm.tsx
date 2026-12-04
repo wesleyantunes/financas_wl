@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { addExpenses } from '../services/api';
+import React, { useState, useEffect } from 'react';
+import {
+  addExpenses,
+  getCategories,
+  DEFAULT_EXPENSE_TAGS,
+  DEFAULT_INCOME_TAGS
+} from '../services/api';
 import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
 import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
 
@@ -13,9 +18,6 @@ interface ExpenseFormProps {
   onClose?: () => void;
 }
 
-const DEFAULT_TAGS = ['Alimentação', 'Supermercado', 'Moradia', 'Veículo', 'Lazer', 'Saúde', 'Pets', 'Investimentos', 'Educação', 'Transporte', 'Outros'];
-const RECEIVABLE_TAGS = ['Salário', 'Freelance', 'Rendimentos', 'Outros'];
-
 const getInitialDate = (defaultMonth?: string) => {
   const today = new Date().toISOString().split('T')[0];
   if (!defaultMonth || today.startsWith(defaultMonth)) return today;
@@ -24,10 +26,12 @@ const getInitialDate = (defaultMonth?: string) => {
 
 export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUser, isModal = false, defaultMonth, onSaved, onClose }) => {
   const [entryType, setEntryType] = useState<'expense' | 'receivable'>('expense');
+  const [expenseTags, setExpenseTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
+  const [incomeTags, setIncomeTags] = useState<string[]>(DEFAULT_INCOME_TAGS);
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
   const [date, setDate] = useState(() => getInitialDate(defaultMonth));
-  const [selectedTag, setSelectedTag] = useState(DEFAULT_TAGS[0]);
+  const [selectedTag, setSelectedTag] = useState(DEFAULT_EXPENSE_TAGS[0]);
   const [isShared, setIsShared] = useState(false);
   const [wesleySplit, setWesleySplit] = useState(50);
   const [isInstallment, setIsInstallment] = useState(false);
@@ -38,11 +42,30 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
   const [error, setError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
 
-  const tagsList = entryType === 'expense' ? DEFAULT_TAGS : RECEIVABLE_TAGS;
+  useEffect(() => {
+    let active = true;
+    getCategories().then((res) => {
+      if (!active) return;
+      const exp = res.categories.filter((c) => c.type === 'expense' && c.active).map((c) => c.name);
+      const inc = res.categories.filter((c) => c.type === 'income' && c.active).map((c) => c.name);
+      if (exp.length > 0) {
+        setExpenseTags(exp);
+        setSelectedTag((prev) => (entryType === 'expense' && !exp.includes(prev) ? exp[0] : prev));
+      }
+      if (inc.length > 0) {
+        setIncomeTags(inc);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [entryType]);
+
+  const tagsList = entryType === 'expense' ? expenseTags : incomeTags;
 
   const handleEntryTypeChange = (type: 'expense' | 'receivable') => {
     setEntryType(type);
-    setSelectedTag(type === 'expense' ? DEFAULT_TAGS[0] : RECEIVABLE_TAGS[0]);
+    setSelectedTag(type === 'expense' ? (expenseTags[0] || 'Outros') : (incomeTags[0] || 'Outros'));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -150,7 +173,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       setDescription('');
       setValue('');
       setDate(getInitialDate(defaultMonth));
-      setSelectedTag(entryType === 'expense' ? DEFAULT_TAGS[0] : RECEIVABLE_TAGS[0]);
+      setSelectedTag(entryType === 'expense' ? (expenseTags[0] || 'Outros') : (incomeTags[0] || 'Outros'));
       setIsShared(false);
       setWesleySplit(50);
       setIsInstallment(false);

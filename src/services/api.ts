@@ -99,6 +99,30 @@ interface DbRecurringRule {
   created_at?: string;
 }
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  type: 'expense' | 'income';
+  active: boolean;
+  created_at?: string;
+}
+
+export const DEFAULT_EXPENSE_TAGS = [
+  'Alimentação',
+  'Supermercado',
+  'Moradia',
+  'Veículo',
+  'Lazer',
+  'Saúde',
+  'Pets',
+  'Investimentos',
+  'Educação',
+  'Transporte',
+  'Outros'
+];
+
+export const DEFAULT_INCOME_TAGS = ['Salário', 'Freelance', 'Rendimentos', 'Outros'];
+
 export interface RawBudget {
   ID?: string;
   id?: string;
@@ -1050,4 +1074,119 @@ export async function updateInstallments(
     console.error('Erro ao atualizar parcelas:', error);
     throw error;
   }
+}
+
+/**
+ * Lista categorias (tags) cadastradas no Supabase com fallback para as padrão
+ */
+export async function getCategories(): Promise<{
+  success: boolean;
+  categories: CategoryItem[];
+  fromFallback?: boolean;
+}> {
+  const cacheKey = 'categories:all';
+  const cached = getCached<{ success: boolean; categories: CategoryItem[]; fromFallback?: boolean }>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (error) throw error;
+
+    const rows = (data || []) as CategoryItem[];
+    if (rows.length === 0) {
+      const fallback: CategoryItem[] = [
+        ...DEFAULT_EXPENSE_TAGS.map((name, i) => ({
+          id: `default_exp_${i}`,
+          name,
+          type: 'expense' as const,
+          active: true
+        })),
+        ...DEFAULT_INCOME_TAGS.map((name, i) => ({
+          id: `default_inc_${i}`,
+          name,
+          type: 'income' as const,
+          active: true
+        }))
+      ];
+      return { success: true, categories: fallback, fromFallback: true };
+    }
+
+    const result = { success: true, categories: rows, fromFallback: false };
+    setCached(cacheKey, result);
+    return result;
+  } catch (error) {
+    console.warn('Tabela categories indisponível no Supabase, usando categorias padrão:', error);
+    const fallback: CategoryItem[] = [
+      ...DEFAULT_EXPENSE_TAGS.map((name, i) => ({
+        id: `default_exp_${i}`,
+        name,
+        type: 'expense' as const,
+        active: true
+      })),
+      ...DEFAULT_INCOME_TAGS.map((name, i) => ({
+        id: `default_inc_${i}`,
+        name,
+        type: 'income' as const,
+        active: true
+      }))
+    ];
+    return { success: false, categories: fallback, fromFallback: true };
+  }
+}
+
+/**
+ * Adiciona uma nova categoria (tag) no Supabase
+ */
+export async function addCategory(
+  name: string,
+  type: 'expense' | 'income'
+): Promise<{ success: boolean; category?: CategoryItem }> {
+  const cleanName = name.trim();
+  const id = `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const row: CategoryItem = {
+    id,
+    name: cleanName,
+    type,
+    active: true
+  };
+  const { error } = await supabase.from('categories').insert([row]);
+  if (error) throw error;
+  clearApiCache();
+  return { success: true, category: row };
+}
+
+/**
+ * Ativa ou inativa uma categoria (tag) no Supabase
+ */
+export async function toggleCategoryActive(
+  id: string,
+  active: boolean
+): Promise<{ success: boolean }> {
+  const { error } = await supabase
+    .from('categories')
+    .update({ active })
+    .eq('id', id);
+  if (error) throw error;
+  clearApiCache();
+  return { success: true };
+}
+
+/**
+ * Renomeia uma categoria (tag) no Supabase
+ */
+export async function updateCategoryName(
+  id: string,
+  name: string
+): Promise<{ success: boolean }> {
+  const { error } = await supabase
+    .from('categories')
+    .update({ name: name.trim() })
+    .eq('id', id);
+  if (error) throw error;
+  clearApiCache();
+  return { success: true };
 }

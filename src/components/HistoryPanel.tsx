@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  getMonthData, 
-  deleteExpense, 
-  updateExpense, 
-  deleteInstallments, 
-  updateInstallments 
+import {
+  getMonthData,
+  getCategories,
+  DEFAULT_EXPENSE_TAGS,
+  DEFAULT_INCOME_TAGS,
+  deleteExpense,
+  updateExpense,
+  deleteInstallments,
+  updateInstallments
 } from '../services/api';
 import type { RawExpense } from '../services/api';
 import { LoadingState } from './LoadingState';
@@ -44,8 +47,6 @@ interface NormalizedExpense {
   raw: RawExpense;
 }
 
-const DEFAULT_TAGS = ['Alimentação', 'Lazer', 'Transporte', 'Saúde', 'Moradia', 'Educação', 'Supermercado', 'Pets', 'Outros'];
-
 export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   url,
   token,
@@ -69,6 +70,22 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   const [expenses, setExpenses] = useState<NormalizedExpense[]>([]);
   const [receivables, setReceivables] = useState<NormalizedExpense[]>([]);
   const [viewTab, setViewTab] = useState<'expenses' | 'receivables'>('expenses');
+  const [expenseTags, setExpenseTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
+  const [incomeTags, setIncomeTags] = useState<string[]>(DEFAULT_INCOME_TAGS);
+
+  useEffect(() => {
+    let active = true;
+    getCategories().then((res) => {
+      if (!active) return;
+      const exp = res.categories.filter((c) => c.type === 'expense' && c.active).map((c) => c.name);
+      const inc = res.categories.filter((c) => c.type === 'income' && c.active).map((c) => c.name);
+      if (exp.length > 0) setExpenseTags(exp);
+      if (inc.length > 0) setIncomeTags(inc);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Filter States
   const [ownerFilter, setOwnerFilter] = useState<'Todos' | 'Wesley' | 'Luana'>('Todos');
@@ -777,7 +794,10 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   onChange={(e) => setEditTag(e.target.value)}
                   disabled={saving}
                 >
-                  {(viewTab === 'expenses' ? DEFAULT_TAGS : ['Salário', 'Freelance', 'Rendimentos', 'Outros']).map(t => (
+                  {Array.from(new Set([
+                    ...(viewTab === 'expenses' ? expenseTags : incomeTags),
+                    ...(editTag ? [editTag] : [])
+                  ])).map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
