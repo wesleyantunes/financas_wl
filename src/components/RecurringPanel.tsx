@@ -97,7 +97,9 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     const date = new Date(y, m - 2, 1);
     const ny = date.getFullYear();
     const nm = String(date.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
+    const next = `${ny}-${nm}`;
+    if (next < '2027-01') return;
+    setSelectedMonth(next);
   };
 
   const handleNextMonth = () => {

@@ -201,8 +201,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     const ny = dateObj.getFullYear();
     const nm = String(dateObj.getMonth() + 1).padStart(2, '0');
     const newMonth = `${ny}-${nm}`;
+    if (newMonth < '2027-01') return;
     setSelectedMonth(newMonth);
-    setDate(`${newMonth}-01`);
   };
 
   const handleNextMonth = () => {

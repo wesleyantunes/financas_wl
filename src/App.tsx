@@ -63,6 +63,9 @@ const TAB_TITLES: Record<AppTab, string> = {
 };
 
 const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history']);
+const MIN_MONTH = '2027-01';
+
+const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
 
 const formatMonthShort = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -83,9 +86,10 @@ function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const saved = sessionStorage.getItem('finance_selected_month');
-    if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+    if (saved && /^\d{4}-\d{2}$/.test(saved)) return clampMinMonth(saved);
     const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return clampMinMonth(current);
   });
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
@@ -185,16 +189,20 @@ function App() {
   }, [rawSession]);
 
   const handleMonthChange = (newMonth: string) => {
-    setSelectedMonth(newMonth);
-    sessionStorage.setItem('finance_selected_month', newMonth);
+    const clamped = clampMinMonth(newMonth);
+    setSelectedMonth(clamped);
+    sessionStorage.setItem('finance_selected_month', clamped);
   };
 
   const handleStepMonth = (delta: number) => {
     const [y, m] = selectedMonth.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
     const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (next < MIN_MONTH) return;
     handleMonthChange(next);
   };
+
+  const isAtMinMonth = selectedMonth <= MIN_MONTH;
 
   const handleLogout = async () => {
     setAuthError('');
@@ -407,6 +415,7 @@ function App() {
                   <button
                     type="button"
                     onClick={() => handleStepMonth(-1)}
+                    disabled={isAtMinMonth}
                     aria-label="Mês anterior"
                     style={{
                       background: 'transparent',
@@ -418,7 +427,8 @@ function App() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      cursor: 'pointer'
+                      cursor: isAtMinMonth ? 'not-allowed' : 'pointer',
+                      opacity: isAtMinMonth ? 0.35 : 1
                     }}
                   >
                     <ChevronLeft size={16} />
@@ -537,6 +547,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => handleStepMonth(-1)}
+                disabled={isAtMinMonth}
                 aria-label="Mês anterior"
                 style={{
                   background: 'transparent',
@@ -548,7 +559,8 @@ function App() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: 'pointer'
+                  cursor: isAtMinMonth ? 'not-allowed' : 'pointer',
+                  opacity: isAtMinMonth ? 0.35 : 1
                 }}
               >
                 <ChevronLeft size={17} />
