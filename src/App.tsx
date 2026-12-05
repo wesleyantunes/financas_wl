@@ -372,162 +372,216 @@ function App() {
       <div className="app-main-column">
         {/* Top Bar */}
         <header className="app-topbar">
-          {/* Left: Page title (desktop) or compact logo (mobile) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <div className="mobile-only" style={{ alignItems: 'center', gap: '8px' }}>
-              <div className="logo-badge" style={{ width: '30px', height: '30px', borderRadius: '9px' }}>
-                <Wallet size={16} />
+          <div className="topbar-row-main">
+            {/* Left: Page title (desktop) or compact logo + title (mobile) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              <div className="mobile-only" style={{ alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div className="logo-badge" style={{ width: '28px', height: '28px', borderRadius: '8px' }}>
+                  <Wallet size={15} />
+                </div>
               </div>
+              <h1 style={{
+                fontSize: '1.05rem',
+                fontWeight: 700,
+                color: 'var(--text-title)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}>
+                {TAB_TITLES[activeTab]}
+              </h1>
             </div>
-            <h1 style={{
-              fontSize: '1.1rem',
-              fontWeight: 700,
-              color: 'var(--text-title)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}>
-              {TAB_TITLES[activeTab]}
-            </h1>
-          </div>
 
-          {/* Center/Right controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-            {/* Global Month Switcher */}
-            {MONTHLY_TABS.has(activeTab) && (
+            {/* Right controls */}
+            <div className="topbar-controls">
+              {/* Desktop Global Month Switcher */}
+              {MONTHLY_TABS.has(activeTab) && (
+                <div className="topbar-month-desktop" style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  background: 'var(--bg-tertiary)',
+                  borderRadius: '10px',
+                  padding: '2px',
+                  gap: '2px'
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => handleStepMonth(-1)}
+                    aria-label="Mês anterior"
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-main)',
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: 'var(--text-title)',
+                    minWidth: '82px',
+                    textAlign: 'center',
+                    userSelect: 'none'
+                  }}>
+                    {formatMonthShort(selectedMonth)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStepMonth(1)}
+                    aria-label="Próximo mês"
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-main)',
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
+                title={theme === 'light' ? 'Tema escuro' : 'Tema claro'}
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '9px',
+                  border: '1px solid var(--border-glass)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-main)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+              </button>
+
+              {/* User Toggle Switch */}
               <div style={{
                 display: 'inline-flex',
-                alignItems: 'center',
                 background: 'var(--bg-tertiary)',
-                borderRadius: '10px',
-                padding: '2px',
-                gap: '2px'
+                borderRadius: '9px',
+                padding: '2px'
               }}>
-                <button
-                  type="button"
-                  onClick={() => handleStepMonth(-1)}
-                  aria-label="Mês anterior"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-main)',
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <span style={{
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  color: 'var(--text-title)',
-                  minWidth: '78px',
-                  textAlign: 'center',
-                  userSelect: 'none'
-                }}>
-                  {formatMonthShort(selectedMonth)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepMonth(1)}
-                  aria-label="Próximo mês"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-main)',
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <ChevronRight size={16} />
-                </button>
+                {(['Wesley', 'Luana'] as const).map((user) => (
+                  <button
+                    key={user}
+                    type="button"
+                    onClick={() => handleUserToggle(user)}
+                    style={{
+                      background: currentUser === user ? 'var(--bg-secondary)' : 'transparent',
+                      color: currentUser === user ? 'var(--color-primary)' : 'var(--text-muted)',
+                      border: 'none',
+                      borderRadius: '7px',
+                      padding: '4px 8px',
+                      fontSize: '0.78rem',
+                      fontWeight: currentUser === user ? 700 : 500,
+                      cursor: 'pointer',
+                      boxShadow: currentUser === user ? 'var(--shadow-sm)' : 'none',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {user}
+                  </button>
+                ))}
               </div>
-            )}
 
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
-              title={theme === 'light' ? 'Tema escuro' : 'Tema claro'}
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
-                border: '1px solid var(--border-glass)',
-                background: 'var(--bg-secondary)',
-                color: 'var(--text-main)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                flexShrink: 0,
-                transition: 'all 0.15s ease'
-              }}
-            >
-              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-            </button>
-
-            {/* User Toggle Switch */}
-            <div style={{
-              display: 'inline-flex',
-              background: 'var(--bg-tertiary)',
-              borderRadius: '10px',
-              padding: '3px'
-            }}>
-              {(['Wesley', 'Luana'] as const).map((user) => (
-                <button
-                  key={user}
-                  type="button"
-                  onClick={() => handleUserToggle(user)}
-                  style={{
-                    background: currentUser === user ? 'var(--bg-secondary)' : 'transparent',
-                    color: currentUser === user ? 'var(--color-primary)' : 'var(--text-muted)',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '5px 10px',
-                    fontSize: '0.8rem',
-                    fontWeight: currentUser === user ? 700 : 500,
-                    cursor: 'pointer',
-                    boxShadow: currentUser === user ? 'var(--shadow-sm)' : 'none',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  {user}
-                </button>
-              ))}
+              {/* Mobile "Mais" tools button */}
+              <button
+                type="button"
+                className="mobile-only btn-ghost"
+                onClick={() => setShowMoreSheet(true)}
+                aria-label="Mais ferramentas"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '9px',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: isExtraActive ? 'var(--color-primary)' : 'var(--text-muted)',
+                  background: isExtraActive ? 'var(--color-primary-soft)' : 'transparent',
+                  cursor: 'pointer'
+                }}
+              >
+                <LayoutGrid size={18} />
+              </button>
             </div>
-
-            {/* Mobile "Mais" tools button */}
-            <button
-              type="button"
-              className="mobile-only btn-ghost"
-              onClick={() => setShowMoreSheet(true)}
-              aria-label="Mais ferramentas"
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: isExtraActive ? 'var(--color-primary)' : 'var(--text-muted)',
-                background: isExtraActive ? 'var(--color-primary-soft)' : 'transparent',
-                cursor: 'pointer'
-              }}
-            >
-              <LayoutGrid size={19} />
-            </button>
           </div>
+
+          {/* Mobile Month Switcher (2nd clean row, zero overflow) */}
+          {MONTHLY_TABS.has(activeTab) && (
+            <div className="topbar-month-mobile">
+              <button
+                type="button"
+                onClick={() => handleStepMonth(-1)}
+                aria-label="Mês anterior"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-main)',
+                  width: '32px',
+                  height: '28px',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <span style={{
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                color: 'var(--text-title)',
+                userSelect: 'none'
+              }}>
+                {formatMonthShort(selectedMonth)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleStepMonth(1)}
+                aria-label="Próximo mês"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-main)',
+                  width: '32px',
+                  height: '28px',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Main Content */}

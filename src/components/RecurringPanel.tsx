@@ -397,43 +397,37 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                 const isVar = (rule.Tipo || rule.tipo) === 'Variável';
 
                 return (
-                  <div key={rule.ID || rule.id} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '12px 16px',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: '8px'
-                  }}>
-                    <div style={{ textAlign: 'left' }}>
-                      <strong style={{ display: 'block', color: 'var(--text-title)' }}>{rule.Descrição || rule.desc}</strong>
+                  <div key={rule.ID || rule.id} className="recurring-row">
+                    <div style={{ textAlign: 'left', minWidth: 0 }}>
+                      <strong style={{ display: 'block', color: 'var(--text-title)', wordBreak: 'break-word' }}>{rule.Descrição || rule.desc}</strong>
                       <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                         {recurringType === 'expense' ? 'Vence dia' : 'Recebe dia'} {dayVal} {recurringType === 'expense' && isVar && <span style={{ color: 'var(--color-warning)' }}>(Variável)</span>}
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <strong style={{ color: 'var(--text-title)', marginRight: '6px' }}>
+                    <div className="recurring-row-actions">
+                      <strong style={{ color: 'var(--text-title)', whiteSpace: 'nowrap' }}>
                         R$ {estimatedVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </strong>
-                      <button 
-                        type="button"
-                        className="btn btn-secondary" 
-                        onClick={() => handleOpenEdit(rule)}
-                        title="Editar valor previsto e regra"
-                        style={{ width: 'auto', padding: '6px 12px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-                      >
-                        <Pencil size={14} /> Editar
-                      </button>
-                      <button 
-                        type="button"
-                        className="btn btn-primary" 
-                        onClick={() => handleOpenConfirm(rule)}
-                        style={{ width: 'auto', padding: '6px 14px', fontSize: '0.85rem' }}
-                      >
-                        Confirmar
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button 
+                          type="button"
+                          className="btn btn-secondary" 
+                          onClick={() => handleOpenEdit(rule)}
+                          title="Editar valor previsto e regra"
+                          style={{ width: 'auto', padding: '6px 10px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '5px' }}
+                        >
+                          <Pencil size={13} /> Editar
+                        </button>
+                        <button 
+                          type="button"
+                          className="btn btn-primary" 
+                          onClick={() => handleOpenConfirm(rule)}
+                          style={{ width: 'auto', padding: '6px 12px', fontSize: '0.82rem' }}
+                        >
+                          Confirmar
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -456,18 +450,9 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                 const formattedDate = dateStr ? dateStr.split('T')[0].split('-').reverse().join('/') : 'Data desconhecida';
 
                 return (
-                  <div key={rule.ID || rule.id} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '12px 16px',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: '8px',
-                    opacity: 0.8
-                  }}>
-                    <div style={{ textAlign: 'left' }}>
-                      <strong style={{ display: 'block', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
+                  <div key={rule.ID || rule.id} className="recurring-row" style={{ opacity: 0.85 }}>
+                    <div style={{ textAlign: 'left', minWidth: 0 }}>
+                      <strong style={{ display: 'block', color: 'var(--text-muted)', textDecoration: 'line-through', wordBreak: 'break-word' }}>
                         {rule.Descrição || rule.desc}
                       </strong>
                       <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -475,8 +460,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <strong style={{ color: 'var(--color-primary)', marginRight: '6px' }}>
+                    <div className="recurring-row-actions">
+                      <strong style={{ color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
                         R$ {finalVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </strong>
                       <button 

@@ -612,7 +612,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       {/* Resumo e Breakdown */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
         gap: '16px'
       }}>
         {/* Total da Fatura */}
@@ -690,7 +690,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           <form onSubmit={handleSubmit} style={{ padding: '0 24px 24px 24px', borderTop: '1px solid var(--border-glass)', animation: 'slide-down 0.3s ease' }}>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
               gap: '16px',
               marginTop: '20px'
             }}>
@@ -873,7 +873,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
             Nenhuma despesa lançada neste cartão para o mês selecionado.
           </div>
         ) : (
-          <div style={{ overflowX: 'auto', width: '100%' }}>
+          <>
+          <div className="desktop-table-view" style={{ overflowX: 'auto', width: '100%' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border-glass)' }}>
@@ -1011,6 +1012,66 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
               </tbody>
             </table>
           </div>
+
+          <div className="mobile-card-list" style={{ padding: '0 14px 16px' }}>
+            {expenses.map((exp) => {
+              const parts = exp.date.split('-');
+              const shortDate = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : exp.date;
+              return (
+                <div
+                  key={exp.id}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border-glass)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                    <strong style={{ color: 'var(--text-title)', fontSize: '0.92rem', wordBreak: 'break-word' }}>
+                      {exp.description}
+                    </strong>
+                    <strong style={{ color: 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
+                      R$ {exp.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      <span>{shortDate}</span>
+                      <span>·</span>
+                      <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'var(--bg-tertiary)' }}>{exp.tag}</span>
+                      <span style={{ color: exp.owner === 'Wesley' ? '#0284C7' : '#DB2777', fontWeight: 600 }}>{exp.owner}</span>
+                      {exp.isShared && <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Compartilhado</span>}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(exp)}
+                        style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-glass)', color: 'var(--text-main)', cursor: 'pointer', padding: '6px', borderRadius: '8px', display: 'flex' }}
+                        title="Editar lançamento"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDelete(exp)}
+                        style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-glass)', color: 'var(--color-danger)', cursor: 'pointer', padding: '6px', borderRadius: '8px', display: 'flex' }}
+                        title="Excluir lançamento"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          </>
         )}
       </div>
 

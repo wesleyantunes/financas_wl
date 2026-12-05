@@ -277,7 +277,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
 
         {/* Income vs Expense bar */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px' }}>
           <div style={{
             background: 'var(--color-primary-soft)',
             borderRadius: '12px',
@@ -342,7 +342,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </section>
 
       {/* Quick Action Cards: Pending Recurring + Couple Balance */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '14px' }}>
         {/* Pending Recurring */}
         <div
           className="glass-card"
@@ -432,7 +432,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Bottom Grid: Categories + Recent Transactions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '14px' }}>
         {/* Categories */}
         <section className="glass-card" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
