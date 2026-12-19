@@ -36,6 +36,8 @@ interface HistoryPanelProps {
   currentUser: 'Wesley' | 'Luana';
   selectedMonth?: string;
   onMonthChange?: (month: string) => void;
+  initialTagFilter?: string;
+  onClearTagFilter?: () => void;
 }
 
 interface NormalizedExpense {
@@ -56,7 +58,9 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   url,
   token,
   selectedMonth: controlledMonth,
-  onMonthChange
+  onMonthChange,
+  initialTagFilter = '',
+  onClearTagFilter
 }) => {
   const [internalMonth, setInternalMonth] = useState(() => {
     const now = new Date();
@@ -97,6 +101,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   // Filter States
   const [ownerFilter, setOwnerFilter] = useState<'Todos' | 'Wesley' | 'Luana'>('Todos');
   const [searchQuery, setSearchQuery] = useState('');
+  const [localTagFilter, setLocalTagFilter] = useState(initialTagFilter);
+  const tagFilter = initialTagFilter || localTagFilter;
 
   // Edit State
   const [editingExpense, setEditingExpense] = useState<NormalizedExpense | null>(null);
@@ -354,6 +360,12 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   const filteredExpenses = activeItems.filter(exp => {
     // Owner
     if (ownerFilter !== 'Todos' && exp.owner !== ownerFilter) return false;
+
+    // Category filter (from Dashboard click)
+    if (tagFilter) {
+      const expTags = exp.tag.split(',').map((t) => t.trim().toLowerCase());
+      if (!expTags.includes(tagFilter.trim().toLowerCase())) return false;
+    }
     
     // Search
     if (searchQuery.trim()) {
@@ -534,6 +546,45 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
           />
         </div>
       </div>
+
+      {/* Active Category Filter Pill */}
+      {tagFilter && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          padding: '10px 14px',
+          borderRadius: '12px',
+          background: 'var(--color-primary-soft)',
+          border: '1px solid var(--color-primary)',
+          color: 'var(--color-primary)',
+          fontSize: '0.86rem',
+          fontWeight: 600
+        }}>
+          <span>Filtrando por categoria: <strong>{tagFilter}</strong></span>
+          <button
+            type="button"
+            onClick={() => {
+              setLocalTagFilter('');
+              if (onClearTagFilter) onClearTagFilter();
+            }}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--color-primary)',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.82rem',
+              fontWeight: 700
+            }}
+          >
+            Limpar <X size={15} />
+          </button>
+        </div>
+      )}
 
       {/* Stats Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '12px' }}>

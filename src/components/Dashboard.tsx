@@ -31,6 +31,7 @@ interface DashboardProps {
   selectedMonth?: string;
   onMonthChange?: (month: string) => void;
   onNavigate?: (tab: AppTab) => void;
+  onSelectCategory?: (category: string) => void;
   onOpenQuickAdd?: () => void;
 }
 
@@ -54,6 +55,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   token,
   selectedMonth: controlledMonth,
   onNavigate,
+  onSelectCategory,
   onOpenQuickAdd
 }) => {
   const [internalMonth] = useState(() => {
@@ -500,9 +502,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       outerRadius={76}
                       paddingAngle={3}
                       dataKey="value"
+                      onClick={(entry: { name?: string }) => {
+                        if (entry?.name && onSelectCategory) {
+                          onSelectCategory(entry.name);
+                        }
+                      }}
                     >
                       {pieData.map((_entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                          style={{ cursor: onSelectCategory ? 'pointer' : 'default' }}
+                        />
                       ))}
                     </Pie>
                     <Tooltip
@@ -520,11 +531,30 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </ResponsiveContainer>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {pieData.slice(0, 6).map((item, idx) => {
                   const pct = totalPaid > 0 ? Math.round((item.value / totalPaid) * 100) : 0;
                   return (
-                    <div key={item.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => onSelectCategory && onSelectCategory(item.name)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '0.86rem',
+                        width: '100%',
+                        padding: '6px 8px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'transparent',
+                        cursor: onSelectCategory ? 'pointer' : 'default',
+                        transition: 'background-color 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => { if (onSelectCategory) e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                    >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{
                           width: '10px',
@@ -535,11 +565,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         }} />
                         <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>{item.name}</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{pct}%</span>
                         <strong style={{ color: 'var(--text-title)' }}>{formatBRL(item.value)}</strong>
+                        {onSelectCategory && <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

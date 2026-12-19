@@ -96,6 +96,7 @@ function App() {
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showExtraSidebar, setShowExtraSidebar] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [historyTagFilter, setHistoryTagFilter] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('finance_theme');
     return saved === 'dark' ? 'dark' : 'light';
@@ -225,6 +226,18 @@ function App() {
   };
 
   const isAtMinMonth = selectedMonth <= MIN_MONTH;
+
+  const handleNavigate = (tab: AppTab) => {
+    if (tab !== 'history') {
+      setHistoryTagFilter('');
+    }
+    setActiveTab(tab);
+  };
+
+  const handleOpenHistoryByCategory = (category: string) => {
+    setHistoryTagFilter(category);
+    setActiveTab('history');
+  };
 
   const handleLogout = async () => {
     verifiedEmailRef.current = null;
@@ -628,7 +641,8 @@ function App() {
               token=""
               selectedMonth={selectedMonth}
               onMonthChange={handleMonthChange}
-              onNavigate={(tab) => setActiveTab(tab)}
+              onNavigate={handleNavigate}
+              onSelectCategory={handleOpenHistoryByCategory}
               onOpenQuickAdd={() => setShowQuickAdd(true)}
             />
           )}
@@ -663,6 +677,8 @@ function App() {
               currentUser={currentUser}
               selectedMonth={selectedMonth}
               onMonthChange={handleMonthChange}
+              initialTagFilter={historyTagFilter}
+              onClearTagFilter={() => setHistoryTagFilter('')}
             />
           )}
 
