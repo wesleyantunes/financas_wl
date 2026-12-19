@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './services/supabase';
 import { clearApiCache } from './services/api';
@@ -79,6 +79,7 @@ function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [authError, setAuthError] = useState('');
+  const verifiedEmailRef = useRef<string | null>(null);
   const [currentUser, setCurrentUser] = useState<'Wesley' | 'Luana'>(() => {
     const savedUser = localStorage.getItem('finance_active_user');
     return savedUser === 'Wesley' || savedUser === 'Luana' ? savedUser : 'Wesley';
@@ -116,12 +117,25 @@ function App() {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setRawSession(nextSession);
       if (!nextSession) {
+        verifiedEmailRef.current = null;
+        setRawSession(null);
         setSession(null);
         clearApiCache();
         setLoadingSession(false);
+        return;
       }
+
+      const nextEmail = nextSession.user?.email?.trim().toLowerCase() || '';
+      // Se o mesmo email já foi validado nesta sessão, apenas atualiza o token silenciosamente
+      // sem desmontar a tela nem limpar formulários ao voltar para o navegador no celular.
+      if (verifiedEmailRef.current && verifiedEmailRef.current === nextEmail) {
+        setSession(nextSession);
+        setLoadingSession(false);
+        return;
+      }
+
+      setRawSession(nextSession);
     });
 
     return () => subscription.unsubscribe();
@@ -130,15 +144,20 @@ function App() {
   // Valida se o email autenticado está na tabela public.allowed_users
   useEffect(() => {
     if (!rawSession) return;
+    const userEmail = rawSession.user?.email?.trim().toLowerCase();
+    if (userEmail && verifiedEmailRef.current === userEmail) {
+      return;
+    }
+
     let active = true;
 
     const verifyEmailAccess = async () => {
       setLoadingSession(true);
-      const userEmail = rawSession.user?.email?.trim().toLowerCase();
 
       if (!userEmail) {
         await supabase.auth.signOut();
         if (active) {
+          verifiedEmailRef.current = null;
           setSession(null);
           setAuthError('Não foi possível identificar o email da conta Google.');
           setLoadingSession(false);
@@ -156,11 +175,13 @@ function App() {
         if (!active) return;
 
         if (error || !data) {
+          verifiedEmailRef.current = null;
           await supabase.auth.signOut();
           clearApiCache();
           setSession(null);
           setAuthError(`Acesso não autorizado para "${userEmail}". Apenas emails cadastrados podem entrar.`);
         } else {
+          verifiedEmailRef.current = userEmail;
           setAuthError('');
           setSession(rawSession);
           if (data.name === 'Wesley' || data.name === 'Luana') {
@@ -170,6 +191,7 @@ function App() {
         }
       } catch {
         if (!active) return;
+        verifiedEmailRef.current = null;
         await supabase.auth.signOut();
         clearApiCache();
         setSession(null);
@@ -205,6 +227,7 @@ function App() {
   const isAtMinMonth = selectedMonth <= MIN_MONTH;
 
   const handleLogout = async () => {
+    verifiedEmailRef.current = null;
     setAuthError('');
     clearApiCache();
     await supabase.auth.signOut();

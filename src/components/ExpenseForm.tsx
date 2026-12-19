@@ -20,6 +20,31 @@ interface ExpenseFormProps {
   onClose?: () => void;
 }
 
+const DRAFT_STORAGE_KEY = 'finance_expense_form_draft_v1';
+
+interface ExpenseDraft {
+  entryType?: 'expense' | 'receivable';
+  description?: string;
+  value?: string;
+  date?: string;
+  selectedTag?: string;
+  isShared?: boolean;
+  wesleySplit?: number;
+  isInstallment?: boolean;
+  isCardCredit?: boolean;
+  installments?: string;
+  paymentMethod?: 'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto';
+}
+
+const loadDraft = (): ExpenseDraft | null => {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as ExpenseDraft) : null;
+  } catch {
+    return null;
+  }
+};
+
 const getInitialDate = (defaultMonth?: string) => {
   const today = new Date().toISOString().split('T')[0];
   if (!defaultMonth || today.startsWith(defaultMonth)) return today;
@@ -27,19 +52,43 @@ const getInitialDate = (defaultMonth?: string) => {
 };
 
 export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUser, isModal = false, defaultMonth, onSaved, onClose }) => {
-  const [entryType, setEntryType] = useState<'expense' | 'receivable'>('expense');
+  const initialDraft = loadDraft();
+  const [entryType, setEntryType] = useState<'expense' | 'receivable'>(initialDraft?.entryType || 'expense');
   const [expenseTags, setExpenseTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
   const [incomeTags, setIncomeTags] = useState<string[]>(DEFAULT_INCOME_TAGS);
-  const [description, setDescription] = useState('');
-  const [value, setValue] = useState('');
-  const [date, setDate] = useState(() => getInitialDate(defaultMonth));
-  const [selectedTag, setSelectedTag] = useState(DEFAULT_EXPENSE_TAGS[0]);
-  const [isShared, setIsShared] = useState(false);
-  const [wesleySplit, setWesleySplit] = useState(50);
-  const [isInstallment, setIsInstallment] = useState(false);
-  const [isCardCredit, setIsCardCredit] = useState(false);
-  const [installments, setInstallments] = useState('2');
-  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>('Pix');
+  const [description, setDescription] = useState(initialDraft?.description || '');
+  const [value, setValue] = useState(initialDraft?.value || '');
+  const [date, setDate] = useState(() => initialDraft?.date || getInitialDate(defaultMonth));
+  const [selectedTag, setSelectedTag] = useState(initialDraft?.selectedTag || DEFAULT_EXPENSE_TAGS[0]);
+  const [isShared, setIsShared] = useState(Boolean(initialDraft?.isShared));
+  const [wesleySplit, setWesleySplit] = useState(initialDraft?.wesleySplit ?? 50);
+  const [isInstallment, setIsInstallment] = useState(Boolean(initialDraft?.isInstallment));
+  const [isCardCredit, setIsCardCredit] = useState(Boolean(initialDraft?.isCardCredit));
+  const [installments, setInstallments] = useState(initialDraft?.installments || '2');
+  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>(
+    initialDraft?.paymentMethod || 'Pix'
+  );
+
+  useEffect(() => {
+    try {
+      const draft: ExpenseDraft = {
+        entryType,
+        description,
+        value,
+        date,
+        selectedTag,
+        isShared,
+        wesleySplit,
+        isInstallment,
+        isCardCredit,
+        installments,
+        paymentMethod
+      };
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // ignora erro de quota
+    }
+  }, [entryType, description, value, date, selectedTag, isShared, wesleySplit, isInstallment, isCardCredit, installments, paymentMethod]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -177,7 +226,12 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
               : 'Despesa cadastrada com sucesso!'
       );
 
-      // Limpeza do formulário
+      // Limpeza do formulário e do rascunho
+      try {
+        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // ignora
+      }
       setDescription('');
       setValue('');
       setDate(getInitialDate(defaultMonth));
