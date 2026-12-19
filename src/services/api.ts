@@ -107,6 +107,33 @@ export interface CategoryItem {
   created_at?: string;
 }
 
+export interface CreditCardItem {
+  id: string;
+  name: string;
+  payment_method: string;
+  owner: 'Wesley' | 'Luana';
+  closing_day: number;
+  due_day: number;
+  color: string;
+  has_additional_luana: boolean;
+  active: boolean;
+  created_at?: string;
+}
+
+export const DEFAULT_CREDIT_CARDS: CreditCardItem[] = [
+  {
+    id: 'card_principal_sicredi',
+    name: 'Cartão Principal',
+    payment_method: 'Cartão Wesley',
+    owner: 'Wesley',
+    closing_day: 26,
+    due_day: 10,
+    color: 'emerald',
+    has_additional_luana: true,
+    active: true
+  }
+];
+
 export const DEFAULT_EXPENSE_TAGS = [
   'Alimentação',
   'Supermercado',
@@ -850,17 +877,21 @@ export async function getMonthData(
 
 /**
  * Busca os itens de uma fatura de cartão pelo mês de vencimento (YYYY-MM),
- * respeitando o ciclo de fechamento (dia 27 de M-2 até dia 26 de M-1).
+ * respeitando o ciclo de fechamento e vencimento do cartão.
+ * Aceita um único payment_method ou uma lista (ex: ['Cartão Wesley', 'Cartão Luana'] para cartão com adicional).
  */
 export async function getCardInvoiceExpenses(
   dueMonth: string,
-  paymentMethod: string
+  paymentMethodOrList: string | string[],
+  closingDay: number = 26,
+  dueDay: number = 10
 ): Promise<{
   success: boolean;
   wesleyExpenses: RawExpense[];
   luanaExpenses: RawExpense[];
 }> {
-  const cacheKey = `card:${dueMonth}:${paymentMethod}`;
+  const methods = Array.isArray(paymentMethodOrList) ? paymentMethodOrList : [paymentMethodOrList];
+  const cacheKey = `card:${dueMonth}:${methods.join('|')}:${closingDay}:${dueDay}`;
   const cached = getCached<{
     success: boolean;
     wesleyExpenses: RawExpense[];
@@ -869,12 +900,12 @@ export async function getCardInvoiceExpenses(
   if (cached) return cached;
 
   try {
-    const { startDate, endDate } = getInvoiceCycleRange(dueMonth);
+    const { startDate, endDate } = getInvoiceCycleRange(dueMonth, closingDay, dueDay);
 
     const { data, error } = await supabase
       .from('expenses')
       .select('*')
-      .eq('payment_method', paymentMethod)
+      .in('payment_method', methods)
       .gte('date', startDate)
       .lte('date', endDate)
       .order('date', { ascending: false });
@@ -1189,4 +1220,107 @@ export async function updateCategoryName(
   if (error) throw error;
   clearApiCache();
   return { success: true };
+}
+
+/**
+ * Lista cartões de crédito cadastrados no Supabase com fallback para o cartão principal
+ */
+export async function getCreditCards(): Promise<{
+  success: boolean;
+  cards: CreditCardItem[];
+  fromFallback?: boolean;
+}> {
+  const cacheKey = 'credit_cards:all';
+  const cached = getCached<{ success: boolean; cards: CreditCardItem[]; fromFallback?: boolean }>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const { data, error } = await supabase
+      .from('credit_cards')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+
+    const rows = (data || []) as CreditCardItem[];
+    if (rows.length === 0) {
+      return { success: true, cards: DEFAULT_CREDIT_CARDS, fromFallback: true };
+    }
+
+    const result = { success: true, cards: rows, fromFallback: false };
+    setCached(cacheKey, result);
+    return result;
+  } catch (error) {
+    console.warn('Tabela credit_cards indisponível no Supabase, usando cartão padrão:', error);
+    return { success: false, cards: DEFAULT_CREDIT_CARDS, fromFallback: true };
+  }
+}
+
+/**
+ * Cadastra um novo cartão de crédito no Supabase
+ */
+export async function addCreditCard(payload: {
+  name: string;
+  owner: 'Wesley' | 'Luana';
+  closing_day: number;
+  due_day: number;
+  color: string;
+  has_additional_luana?: boolean;
+}): Promise<{ success: boolean; card?: CreditCardItem }> {
+  const cleanName = payload.name.trim();
+  const id = `card_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const paymentMethod = cleanName.toLowerCase().startsWith('cartão') || cleanName.toLowerCase().startsWith('cartao')
+    ? cleanName
+    : `Cartão ${cleanName}`;
+
+  const row: CreditCardItem = {
+    id,
+    name: cleanName,
+    payment_method: paymentMethod,
+    owner: payload.owner,
+    closing_day: payload.closing_day,
+    due_day: payload.due_day,
+    color: payload.color || 'slate',
+    has_additional_luana: Boolean(payload.has_additional_luana),
+    active: true
+  };
+
+  const { error } = await supabase.from('credit_cards').insert([row]);
+  if (error) throw error;
+  clearApiCache();
+  return { success: true, card: row };
+}
+
+/**
+ * Atualiza configurações de um cartão de crédito
+ */
+export async function updateCreditCard(
+  id: string,
+  updates: Partial<Pick<CreditCardItem, 'name' | 'owner' | 'closing_day' | 'due_day' | 'color' | 'has_additional_luana' | 'active'>>
+): Promise<{ success: boolean }> {
+  const { error } = await supabase
+    .from('credit_cards')
+    .update(updates)
+    .eq('id', id);
+  if (error) throw error;
+  clearApiCache();
+  return { success: true };
+}
+
+/**
+ * Retorna a lista de opções de Meio de Pagamento disponíveis (Pix, Boleto + cartões ativos)
+ */
+export function buildPaymentMethodOptions(cards: CreditCardItem[]): string[] {
+  const activeCards = cards.filter((c) => c.active);
+  const methods: string[] = ['Pix'];
+  activeCards.forEach((card) => {
+    if (!methods.includes(card.payment_method)) {
+      methods.push(card.payment_method);
+    }
+    if (card.has_additional_luana && !methods.includes('Cartão Luana')) {
+      methods.push('Cartão Luana');
+    }
+  });
+  methods.push('Boleto');
+  return methods;
 }

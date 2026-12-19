@@ -2,14 +2,17 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   getMonthData,
   getCategories,
+  getCreditCards,
+  buildPaymentMethodOptions,
   DEFAULT_EXPENSE_TAGS,
   DEFAULT_INCOME_TAGS,
+  DEFAULT_CREDIT_CARDS,
   deleteExpense,
   updateExpense,
   deleteInstallments,
   updateInstallments
 } from '../services/api';
-import type { RawExpense } from '../services/api';
+import type { RawExpense, CreditCardItem } from '../services/api';
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
@@ -74,15 +77,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   const [viewTab, setViewTab] = useState<'expenses' | 'receivables'>('expenses');
   const [expenseTags, setExpenseTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
   const [incomeTags, setIncomeTags] = useState<string[]>(DEFAULT_INCOME_TAGS);
+  const [creditCards, setCreditCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
 
   useEffect(() => {
     let active = true;
-    getCategories().then((res) => {
+    Promise.all([getCategories(), getCreditCards()]).then(([res, cardsRes]) => {
       if (!active) return;
       const exp = res.categories.filter((c) => c.type === 'expense' && c.active).map((c) => c.name);
       const inc = res.categories.filter((c) => c.type === 'income' && c.active).map((c) => c.name);
       if (exp.length > 0) setExpenseTags(exp);
       if (inc.length > 0) setIncomeTags(inc);
+      setCreditCards(cardsRes.cards);
     });
     return () => {
       active = false;
@@ -101,7 +106,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   const [editTag, setEditTag] = useState('');
   const [editIsShared, setEditIsShared] = useState(false);
   const [editWesleySplit, setEditWesleySplit] = useState(50);
-  const [editPaymentMethod, setEditPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>('Pix');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<string>('Pix');
   const [editApplyFuture, setEditApplyFuture] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -874,13 +879,12 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   <select
                     className="form-control"
                     value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value as 'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto')}
+                    onChange={(e) => setEditPaymentMethod(e.target.value)}
                     disabled={saving}
                   >
-                    <option value="Pix">Pix</option>
-                    <option value="Cartão Wesley">Cartão Wesley</option>
-                    <option value="Cartão Luana">Cartão Luana</option>
-                    <option value="Boleto">Boleto</option>
+                    {Array.from(new Set([...buildPaymentMethodOptions(creditCards), editPaymentMethod])).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
                   </select>
                 </div>
               )}

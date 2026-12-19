@@ -5,7 +5,8 @@ export const CARD_PAYMENT_METHODS = ['Cartão Wesley', 'Cartão Luana'] as const
 
 export function isCardPaymentMethod(method: string | undefined | null): boolean {
   if (!method) return false;
-  return method === 'Cartão Wesley' || method === 'Cartão Luana';
+  const normalized = method.trim().toLowerCase();
+  return normalized.startsWith('cartão') || normalized.startsWith('cartao');
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -17,24 +18,31 @@ const toDM = (d: Date): string =>
   `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
 
 /**
- * Dado o mês de vencimento da fatura (YYYY-MM), calcula o intervalo de compras
- * que compõem essa fatura (fechamento dia 26 do mês anterior, vencimento dia 10).
+ * Dado o mês de vencimento da fatura (YYYY-MM) e os dias de fechamento/vencimento do cartão,
+ * calcula o intervalo de compras que compõem essa fatura.
  *
- * Exemplo:
+ * Exemplo padrão (fecha dia 26, vence dia 10):
  * - dueMonth = "2027-01" (vence 10/01/2027, fecha 26/12/2026)
  *   -> compras de 2026-11-27 até 2026-12-26.
- * - dueMonth = "2027-02" (vence 10/02/2027, fecha 26/01/2027)
- *   -> compras de 2026-12-27 até 2027-01-26.
+ *
+ * Se o fechamento for antes do vencimento no mesmo mês (ex: fecha dia 3, vence dia 10):
+ * - dueMonth = "2027-01" (vence 10/01/2027, fecha 03/01/2027)
+ *   -> compras de 2026-12-04 até 2027-01-03.
  */
-export function getInvoiceCycleRange(dueMonth: string) {
+export function getInvoiceCycleRange(
+  dueMonth: string,
+  closingDay: number = CARD_CLOSING_DAY,
+  dueDay: number = CARD_DUE_DAY
+) {
   const [y, m] = dueMonth.split('-').map(Number);
 
-  // Início: dia (fechamento + 1) de 2 meses antes do vencimento
-  const start = new Date(y, m - 3, CARD_CLOSING_DAY + 1);
-  // Fim: dia do fechamento de 1 mês antes do vencimento
-  const end = new Date(y, m - 2, CARD_CLOSING_DAY);
-  // Vencimento: dia 10 do mês de vencimento
-  const due = new Date(y, m - 1, CARD_DUE_DAY);
+  // Se o dia de fechamento é maior que o dia de vencimento (ex: fecha 26, vence 10),
+  // o fechamento ocorre no mês anterior (m - 1). Caso contrário, no próprio mês (m).
+  const closingOffset = closingDay > dueDay ? -1 : 0;
+
+  const end = new Date(y, m - 1 + closingOffset, closingDay);
+  const start = new Date(y, m - 2 + closingOffset, closingDay + 1);
+  const due = new Date(y, m - 1, dueDay);
 
   const dueDateFormatted = `${pad2(due.getDate())}/${pad2(due.getMonth() + 1)}/${due.getFullYear()}`;
   const cycleLabel = `Compras de ${toDM(start)} a ${toDM(end)} · Vence em ${dueDateFormatted}`;
@@ -51,17 +59,23 @@ export function getInvoiceCycleRange(dueMonth: string) {
 /**
  * Dada a data de uma compra no cartão (YYYY-MM-DD), retorna em qual mês de fatura
  * (mês de vencimento) essa compra será cobrada.
- *
- * - Compras até dia 26: vencem dia 10 do mês seguinte (M + 1).
- * - Compras após dia 26 (27..31): vencem dia 10 de dois meses depois (M + 2).
  */
-export function getInvoiceDueMonthForPurchase(purchaseDate: string) {
+export function getInvoiceDueMonthForPurchase(
+  purchaseDate: string,
+  closingDay: number = CARD_CLOSING_DAY,
+  dueDay: number = CARD_DUE_DAY
+) {
   const clean = purchaseDate.split('T')[0];
   const [y, m, d] = clean.split('-').map(Number);
   if (!y || !m || !d) return null;
 
-  const monthsToAdd = d > CARD_CLOSING_DAY ? 2 : 1;
-  const due = new Date(y, m - 1 + monthsToAdd, CARD_DUE_DAY);
+  const closesPreviousMonth = closingDay > dueDay;
+  let monthsToAdd = closesPreviousMonth ? 1 : 0;
+  if (d > closingDay) {
+    monthsToAdd += 1;
+  }
+
+  const due = new Date(y, m - 1 + monthsToAdd, dueDay);
   const dueMonth = `${due.getFullYear()}-${pad2(due.getMonth() + 1)}`;
   const dueDateFormatted = `${pad2(due.getDate())}/${pad2(due.getMonth() + 1)}/${due.getFullYear()}`;
   const rawMonthName = due.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });

@@ -2,10 +2,14 @@ import React, { useState, useEffect } from 'react';
 import {
   addExpenses,
   getCategories,
+  getCreditCards,
+  buildPaymentMethodOptions,
   DEFAULT_EXPENSE_TAGS,
-  DEFAULT_INCOME_TAGS
+  DEFAULT_INCOME_TAGS,
+  DEFAULT_CREDIT_CARDS
 } from '../services/api';
-import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
+import type { CreditCardItem } from '../services/api';
+import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
 import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
@@ -33,7 +37,7 @@ interface ExpenseDraft {
   isInstallment?: boolean;
   isCardCredit?: boolean;
   installments?: string;
-  paymentMethod?: 'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto';
+  paymentMethod?: string;
 }
 
 const loadDraft = (): ExpenseDraft | null => {
@@ -65,9 +69,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
   const [isInstallment, setIsInstallment] = useState(Boolean(initialDraft?.isInstallment));
   const [isCardCredit, setIsCardCredit] = useState(Boolean(initialDraft?.isCardCredit));
   const [installments, setInstallments] = useState(initialDraft?.installments || '2');
-  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>(
+  const [creditCards, setCreditCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
+  const [paymentMethod, setPaymentMethod] = useState<string>(
     initialDraft?.paymentMethod || 'Pix'
   );
+  const paymentMethodOptions = buildPaymentMethodOptions(creditCards);
 
   useEffect(() => {
     try {
@@ -96,7 +102,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
 
   useEffect(() => {
     let active = true;
-    getCategories().then((res) => {
+    Promise.all([getCategories(), getCreditCards()]).then(([res, cardsRes]) => {
       if (!active) return;
       const exp = res.categories.filter((c) => c.type === 'expense' && c.active).map((c) => c.name);
       const inc = res.categories.filter((c) => c.type === 'income' && c.active).map((c) => c.name);
@@ -107,6 +113,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       if (inc.length > 0) {
         setIncomeTags(inc);
       }
+      setCreditCards(cardsRes.cards);
     });
     return () => {
       active = false;
@@ -141,7 +148,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
     }
 
     const parsedInstallments = parseInt(installments);
-    const isCardMethod = paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana';
+    const isCardMethod = isCardPaymentMethod(paymentMethod);
     const applyCredit = entryType === 'expense' && isCardMethod && isCardCredit;
     if (entryType === 'expense' && !applyCredit && isInstallment) {
       if (isNaN(parsedInstallments) || parsedInstallments < 2) {
@@ -469,17 +476,23 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 id="expense-payment-method"
                 className="form-control"
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as 'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto')}
+                onChange={(e) => setPaymentMethod(e.target.value)}
                 disabled={submitting}
                 style={{ cursor: 'pointer' }}
               >
-                <option value="Pix">Pix</option>
-                <option value="Cartão Wesley">Cartão Wesley</option>
-                <option value="Cartão Luana">Cartão Luana</option>
-                <option value="Boleto">Boleto</option>
+                {Array.from(new Set([...paymentMethodOptions, paymentMethod])).map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
               </select>
-              {(paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana') && (() => {
-                const invoiceInfo = getInvoiceDueMonthForPurchase(date);
+              {isCardPaymentMethod(paymentMethod) && (() => {
+                const matchedCard = creditCards.find(
+                  (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
+                );
+                const invoiceInfo = getInvoiceDueMonthForPurchase(
+                  date,
+                  matchedCard?.closing_day ?? 26,
+                  matchedCard?.due_day ?? 10
+                );
                 if (!invoiceInfo) return null;
                 return (
                   <div style={{
@@ -491,11 +504,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                     borderRadius: '8px',
                     fontWeight: 500
                   }}>
-                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia 26 · vence {invoiceInfo.dueDateFormatted})
+                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia {matchedCard?.closing_day ?? 26} · vence {invoiceInfo.dueDateFormatted})
                   </div>
                 );
               })()}
-              {(paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana') && (
+              {isCardPaymentMethod(paymentMethod) && (
                 <label style={{
                   display: 'flex',
                   alignItems: 'center',

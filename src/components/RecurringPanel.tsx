@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { getMonthData, addExpenses, updateRecurringRule, deleteRecurringRule } from '../services/api';
-import type { RawExpense, RawRecurringRule } from '../services/api';
-import { getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
+import {
+  getMonthData,
+  getCreditCards,
+  buildPaymentMethodOptions,
+  DEFAULT_CREDIT_CARDS,
+  addExpenses,
+  updateRecurringRule,
+  deleteRecurringRule
+} from '../services/api';
+import type { RawExpense, RawRecurringRule, CreditCardItem } from '../services/api';
+import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { RecurringConfig } from './RecurringConfig';
 import { LoadingState } from './LoadingState';
 import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2 } from 'lucide-react';
@@ -51,8 +59,19 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const [confirmValue, setConfirmValue] = useState('');
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmDescription, setConfirmDescription] = useState('');
-  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>('Pix');
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState<string>('Pix');
+  const [creditCards, setCreditCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
   const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCreditCards().then((res) => {
+      if (active) setCreditCards(res.cards);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<'Todos' | 'Wesley' | 'Luana' | 'Compartilhado'>('Todos');
 
   // Edit recurring rule modal states
@@ -779,16 +798,22 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                   <select
                     className="form-control"
                     value={confirmPaymentMethod}
-                    onChange={(e) => setConfirmPaymentMethod(e.target.value as 'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto')}
+                    onChange={(e) => setConfirmPaymentMethod(e.target.value)}
                     disabled={confirming}
                   >
-                    <option value="Pix">Pix</option>
-                    <option value="Cartão Wesley">Cartão Wesley</option>
-                    <option value="Cartão Luana">Cartão Luana</option>
-                    <option value="Boleto">Boleto</option>
+                    {buildPaymentMethodOptions(creditCards).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
                   </select>
-                  {(confirmPaymentMethod === 'Cartão Wesley' || confirmPaymentMethod === 'Cartão Luana') && (() => {
-                    const info = getInvoiceDueMonthForPurchase(confirmDate);
+                  {isCardPaymentMethod(confirmPaymentMethod) && (() => {
+                    const matchedCard = creditCards.find(
+                      (c) => c.payment_method === confirmPaymentMethod || (confirmPaymentMethod === 'Cartão Luana' && c.has_additional_luana)
+                    );
+                    const info = getInvoiceDueMonthForPurchase(
+                      confirmDate,
+                      matchedCard?.closing_day ?? 26,
+                      matchedCard?.due_day ?? 10
+                    );
                     if (!info) return null;
                     return (
                       <div style={{
