@@ -13,7 +13,9 @@ import {
   Plus,
   CheckCircle2,
   PieChart as PieChartIcon,
-  ReceiptText
+  ReceiptText,
+  ChevronRight,
+  X
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -62,6 +64,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [expandedBreakdown, setExpandedBreakdown] = useState<'income' | 'expense' | null>(null);
   const [data, setData] = useState<{
     recurring: RawRecurringRule[];
     recurringReceivables: RawRecurringRule[];
@@ -126,15 +129,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
     });
   };
 
-  const parseReceivables = (rawList: RawExpense[]) => {
+  const parseReceivables = (rawList: RawExpense[], owner: 'Wesley' | 'Luana') => {
     return (rawList || []).map((rec) => {
       const valRaw = rec.Valor !== undefined ? rec.Valor : rec.valor;
       const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
+      const dateValRaw = rec.Data || rec.data || '';
+      const dateStr = typeof dateValRaw === 'string'
+        ? dateValRaw.split('T')[0]
+        : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
       return {
         id: rec.ID || rec.id || '',
         description: rec.Descrição || rec.desc || 'Sem descrição',
         value: valor,
-        tag: rec.Tag || rec.tag || 'Outros'
+        tag: rec.Tag || rec.tag || 'Outros',
+        dateStr,
+        owner
       };
     });
   };
@@ -143,9 +152,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const luanaList = parseExpenses(data?.luanaExpenses || [], 'Luana');
   const allExpenses = [...wesleyList, ...luanaList].sort((a, b) => b.dateStr.localeCompare(a.dateStr));
 
-  const wesleyReceivablesList = parseReceivables(data?.wesleyReceivables || []);
-  const luanaReceivablesList = parseReceivables(data?.luanaReceivables || []);
-  const allReceivablesList = [...wesleyReceivablesList, ...luanaReceivablesList];
+  const wesleyReceivablesList = parseReceivables(data?.wesleyReceivables || [], 'Wesley');
+  const luanaReceivablesList = parseReceivables(data?.luanaReceivables || [], 'Luana');
+  const allReceivablesList = [...wesleyReceivablesList, ...luanaReceivablesList].sort((a, b) =>
+    b.dateStr.localeCompare(a.dateStr)
+  );
 
   // Totais realizados
   const wesleyPaid = allExpenses.reduce((acc, c) => acc + (c.paidBy === 'Wesley' ? c.value : 0), 0);
@@ -277,16 +288,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
           )}
         </div>
 
-        {/* Income vs Expense bar */}
+        {/* Income vs Expense bar (clicáveis para visão expandida) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px' }}>
-          <div style={{
-            background: 'var(--color-primary-soft)',
-            borderRadius: '12px',
-            padding: '14px 16px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
+          <button
+            type="button"
+            onClick={() => setExpandedBreakdown('income')}
+            style={{
+              background: 'var(--color-primary-soft)',
+              borderRadius: '12px',
+              padding: '14px 16px',
+              border: '1px solid transparent',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              cursor: 'pointer',
+              textAlign: 'left',
+              width: '100%',
+              transition: 'border-color 0.15s ease, transform 0.1s ease'
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--color-primary)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent'; }}
+          >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)' }}>
                 <TrendingUp size={15} /> Receitas
@@ -298,16 +320,28 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {formatBRL(totalIncome)} recebido · {formatBRL(pendingReceivablesSum)} previsto
               </div>
             </div>
-          </div>
+            <ChevronRight size={18} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+          </button>
 
-          <div style={{
-            background: 'var(--color-danger-glow)',
-            borderRadius: '12px',
-            padding: '14px 16px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
+          <button
+            type="button"
+            onClick={() => setExpandedBreakdown('expense')}
+            style={{
+              background: 'var(--color-danger-glow)',
+              borderRadius: '12px',
+              padding: '14px 16px',
+              border: '1px solid transparent',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              cursor: 'pointer',
+              textAlign: 'left',
+              width: '100%',
+              transition: 'border-color 0.15s ease, transform 0.1s ease'
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--color-danger)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent'; }}
+          >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-danger)' }}>
                 <TrendingDown size={15} /> Despesas
@@ -319,7 +353,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {formatBRL(totalPaid)} pago · {formatBRL(pendingExpensesSum)} pendente
               </div>
             </div>
-          </div>
+            <ChevronRight size={18} style={{ color: 'var(--color-danger)', flexShrink: 0 }} />
+          </button>
         </div>
 
         {/* Commitment Progress */}
@@ -607,6 +642,293 @@ export const Dashboard: React.FC<DashboardProps> = ({
           )}
         </section>
       </div>
+
+      {/* Modal: Visão Expandida de Receitas ou Despesas */}
+      {expandedBreakdown && (
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setExpandedBreakdown(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: '640px', padding: '24px' }}>
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '18px' }}>
+              <div>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  color: expandedBreakdown === 'income' ? 'var(--color-primary)' : 'var(--color-danger)',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em'
+                }}>
+                  {expandedBreakdown === 'income' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+                  {expandedBreakdown === 'income' ? 'Detalhamento de Receitas' : 'Detalhamento de Despesas'}
+                </div>
+                <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--text-title)', fontFamily: 'var(--font-title)', marginTop: '2px' }}>
+                  {formatBRL(expandedBreakdown === 'income' ? projectedIncome : projectedExpense)}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {expandedBreakdown === 'income'
+                    ? `${formatBRL(totalIncome)} recebido (${allReceivablesList.length}) · ${formatBRL(pendingReceivablesSum)} previsto (${pendingReceivablesList.length})`
+                    : `${formatBRL(totalPaid)} pago/lançado (${allExpenses.length}) · ${formatBRL(pendingExpensesSum)} pendente (${pendingExpensesList.length})`}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setExpandedBreakdown(null)}
+                aria-label="Fechar"
+                style={{ width: '34px', height: '34px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {expandedBreakdown === 'income' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Receitas Recebidas */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-primary)' }}>
+                      Recebidos / Lançados ({allReceivablesList.length})
+                    </h4>
+                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-primary)' }}>{formatBRL(totalIncome)}</strong>
+                  </div>
+
+                  {allReceivablesList.length === 0 ? (
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
+                      Nenhum recebimento lançado neste mês.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {allReceivablesList.map((rec) => {
+                        const dt = rec.dateStr ? rec.dateStr.split('-').reverse().slice(0, 2).join('/') : '--/--';
+                        return (
+                          <div key={rec.id} style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--bg-primary)',
+                            border: '1px solid var(--border-glass)'
+                          }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
+                                {rec.description}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                {dt} · {rec.tag} · {rec.owner}
+                              </div>
+                            </div>
+                            <strong style={{ color: 'var(--color-primary)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
+                              {formatBRL(rec.value)}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Receitas Previstas (Pendentes Recorrentes) */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-warning)' }}>
+                      Previstos / Pendentes ({pendingReceivablesList.length})
+                    </h4>
+                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-warning)' }}>{formatBRL(pendingReceivablesSum)}</strong>
+                  </div>
+
+                  {pendingReceivablesList.length === 0 ? (
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
+                      Nenhum recebimento recorrente pendente.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {pendingReceivablesList.map((rule) => {
+                        const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
+                        const valNum = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0;
+                        const dayVal = rule.DiaRecebimento || rule['Dia Recebimento'] || 10;
+                        const owner = rule.Dono || rule.dono || 'Wesley';
+                        return (
+                          <div key={rule.ID || rule.id} style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--bg-primary)',
+                            border: '1px dashed var(--border-active)'
+                          }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
+                                {rule.Descrição || rule.desc}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                Previsto dia {dayVal} · {owner}
+                              </div>
+                            </div>
+                            <strong style={{ color: 'var(--text-main)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
+                              {formatBRL(valNum)}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Despesas Pagas / Lançadas */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-danger)' }}>
+                      Pagas / Lançadas ({allExpenses.length})
+                    </h4>
+                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-danger)' }}>{formatBRL(totalPaid)}</strong>
+                  </div>
+
+                  {allExpenses.length === 0 ? (
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
+                      Nenhuma despesa lançada neste mês.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {allExpenses.map((exp) => {
+                        const dt = exp.dateStr ? exp.dateStr.split('-').reverse().slice(0, 2).join('/') : '--/--';
+                        return (
+                          <div key={exp.id} style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--bg-primary)',
+                            border: '1px solid var(--border-glass)'
+                          }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
+                                {exp.description}
+                                {exp.value < 0 && (
+                                  <span style={{
+                                    marginLeft: '6px',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    padding: '2px 6px',
+                                    borderRadius: '999px',
+                                    background: 'var(--color-primary-soft)',
+                                    color: 'var(--color-primary)'
+                                  }}>
+                                    Crédito
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                {dt} · {exp.tag} · {exp.paymentMethod} · {exp.listOwner}
+                              </div>
+                            </div>
+                            <strong style={{
+                              color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)',
+                              fontSize: '0.92rem',
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Despesas Pendentes (Recorrentes) */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-warning)' }}>
+                      Recorrentes Pendentes ({pendingExpensesList.length})
+                    </h4>
+                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-warning)' }}>{formatBRL(pendingExpensesSum)}</strong>
+                  </div>
+
+                  {pendingExpensesList.length === 0 ? (
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
+                      Nenhuma conta recorrente pendente neste mês.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {pendingExpensesList.map((rule) => {
+                        const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
+                        const valNum = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0;
+                        const dayVal = rule.DiaVencimento || rule['Dia Vencimento'] || 10;
+                        const owner = rule.Dono || rule.dono || 'Compartilhado';
+                        return (
+                          <div key={rule.ID || rule.id} style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--bg-primary)',
+                            border: '1px dashed var(--border-active)'
+                          }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
+                                {rule.Descrição || rule.desc}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                Vence dia {dayVal} · {owner}
+                              </div>
+                            </div>
+                            <strong style={{ color: 'var(--text-main)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
+                              {formatBRL(valNum)}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Footer Actions */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '20px', paddingTop: '14px', borderTop: '1px solid var(--border-glass)' }}>
+              {onNavigate ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setExpandedBreakdown(null);
+                    onNavigate('recurring');
+                  }}
+                  style={{ width: 'auto', padding: '8px 14px', fontSize: '0.84rem' }}
+                >
+                  Ir para Recorrentes
+                </button>
+              ) : <div />}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setExpandedBreakdown(null)}
+                style={{ width: 'auto', padding: '8px 18px', fontSize: '0.84rem' }}
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
