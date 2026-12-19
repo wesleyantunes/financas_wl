@@ -161,6 +161,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [cardDueDay, setCardDueDay] = useState('10');
   const [cardColor, setCardColor] = useState('purple');
   const [cardHasAdditional, setCardHasAdditional] = useState(false);
+  const [cardAnticipateWeekend, setCardAnticipateWeekend] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
   const [cardModalError, setCardModalError] = useState('');
 
@@ -236,7 +237,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
             selectedMonth,
             getCardMethods(card),
             card.closing_day,
-            card.due_day
+            card.due_day,
+            Boolean(card.anticipate_weekend_closing)
           );
           const combined = [
             ...parseList(res.wesleyExpenses || [], 'Wesley'),
@@ -284,6 +286,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     setCardDueDay('10');
     setCardColor('purple');
     setCardHasAdditional(false);
+    setCardAnticipateWeekend(false);
     setCardModalError('');
     setShowCardModal(true);
   };
@@ -296,6 +299,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     setCardDueDay(String(card.due_day));
     setCardColor(card.color || 'emerald');
     setCardHasAdditional(Boolean(card.has_additional_luana));
+    setCardAnticipateWeekend(Boolean(card.anticipate_weekend_closing));
     setCardModalError('');
     setShowCardModal(true);
   };
@@ -325,7 +329,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           closing_day: closeNum,
           due_day: dueNum,
           color: cardColor,
-          has_additional_luana: cardHasAdditional
+          has_additional_luana: cardHasAdditional,
+          anticipate_weekend_closing: cardAnticipateWeekend
         });
         setToastMessage(`Cartão "${clean}" atualizado!`);
       } else {
@@ -335,7 +340,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           closing_day: closeNum,
           due_day: dueNum,
           color: cardColor,
-          has_additional_luana: cardHasAdditional
+          has_additional_luana: cardHasAdditional,
+          anticipate_weekend_closing: cardAnticipateWeekend
         });
         if (created.card) {
           setSelectedCardId(created.card.id);
@@ -588,8 +594,18 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     .reduce((acc, c) => acc + c.value, 0);
   const sharedSpent = expenses.filter((e) => e.isShared).reduce((acc, c) => acc + c.value, 0);
 
-  const cycleInfo = getInvoiceCycleRange(selectedMonth, selectedCard.closing_day, selectedCard.due_day);
-  const purchaseDuePreview = getInvoiceDueMonthForPurchase(date, selectedCard.closing_day, selectedCard.due_day);
+  const cycleInfo = getInvoiceCycleRange(
+    selectedMonth,
+    selectedCard.closing_day,
+    selectedCard.due_day,
+    Boolean(selectedCard.anticipate_weekend_closing)
+  );
+  const purchaseDuePreview = getInvoiceDueMonthForPurchase(
+    date,
+    selectedCard.closing_day,
+    selectedCard.due_day,
+    Boolean(selectedCard.anticipate_weekend_closing)
+  );
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -1422,6 +1438,17 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                   style={{ width: '16px', height: '16px', accentColor: 'var(--color-primary)' }}
                 />
                 <span>Possui adicional da Luana (agrupa faturas Wesley + Luana)</span>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={cardAnticipateWeekend}
+                  onChange={(e) => setCardAnticipateWeekend(e.target.checked)}
+                  disabled={savingCard}
+                  style={{ width: '16px', height: '16px', accentColor: 'var(--color-primary)' }}
+                />
+                <span>Adiantar fechamento se cair no final de semana (sáb/dom → sexta)</span>
               </label>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '8px' }}>

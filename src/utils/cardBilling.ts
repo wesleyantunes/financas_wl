@@ -18,30 +18,50 @@ const toDM = (d: Date): string =>
   `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
 
 /**
+ * Calcula a data efetiva de fechamento para um mês (monthIndex 0-11).
+ * Quando `anticipateWeekend` está ativo:
+ * - Sábado (6) adianta 1 dia -> Sexta-feira
+ * - Domingo (0) adianta 2 dias -> Sexta-feira
+ */
+export function getEffectiveClosingDate(
+  year: number,
+  monthIndex: number,
+  closingDay: number,
+  anticipateWeekend: boolean = false
+): Date {
+  const normalizedMonthStart = new Date(year, monthIndex, 1);
+  const targetYear = normalizedMonthStart.getFullYear();
+  const targetMonth = normalizedMonthStart.getMonth();
+  const lastDayOfMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const safeDay = Math.min(closingDay, lastDayOfMonth);
+
+  const d = new Date(targetYear, targetMonth, safeDay);
+  if (anticipateWeekend) {
+    const dow = d.getDay();
+    if (dow === 6) d.setDate(d.getDate() - 1);
+    else if (dow === 0) d.setDate(d.getDate() - 2);
+  }
+  return d;
+}
+
+/**
  * Dado o mês de vencimento da fatura (YYYY-MM) e os dias de fechamento/vencimento do cartão,
  * calcula o intervalo de compras que compõem essa fatura.
- *
- * Exemplo padrão (fecha dia 26, vence dia 10):
- * - dueMonth = "2027-01" (vence 10/01/2027, fecha 26/12/2026)
- *   -> compras de 2026-11-27 até 2026-12-26.
- *
- * Se o fechamento for antes do vencimento no mesmo mês (ex: fecha dia 3, vence dia 10):
- * - dueMonth = "2027-01" (vence 10/01/2027, fecha 03/01/2027)
- *   -> compras de 2026-12-04 até 2027-01-03.
  */
 export function getInvoiceCycleRange(
   dueMonth: string,
   closingDay: number = CARD_CLOSING_DAY,
-  dueDay: number = CARD_DUE_DAY
+  dueDay: number = CARD_DUE_DAY,
+  anticipateWeekend: boolean = false
 ) {
   const [y, m] = dueMonth.split('-').map(Number);
-
-  // Se o dia de fechamento é maior que o dia de vencimento (ex: fecha 26, vence 10),
-  // o fechamento ocorre no mês anterior (m - 1). Caso contrário, no próprio mês (m).
   const closingOffset = closingDay > dueDay ? -1 : 0;
 
-  const end = new Date(y, m - 1 + closingOffset, closingDay);
-  const start = new Date(y, m - 2 + closingOffset, closingDay + 1);
+  const end = getEffectiveClosingDate(y, m - 1 + closingOffset, closingDay, anticipateWeekend);
+  const prevClosing = getEffectiveClosingDate(y, m - 2 + closingOffset, closingDay, anticipateWeekend);
+  const start = new Date(prevClosing);
+  start.setDate(start.getDate() + 1);
+
   const due = new Date(y, m - 1, dueDay);
 
   const dueDateFormatted = `${pad2(due.getDate())}/${pad2(due.getMonth() + 1)}/${due.getFullYear()}`;
@@ -52,6 +72,7 @@ export function getInvoiceCycleRange(
     endDate: toYMD(end),
     dueDate: toYMD(due),
     dueDateFormatted,
+    effectiveClosingDay: end.getDate(),
     cycleLabel
   };
 }
@@ -63,15 +84,19 @@ export function getInvoiceCycleRange(
 export function getInvoiceDueMonthForPurchase(
   purchaseDate: string,
   closingDay: number = CARD_CLOSING_DAY,
-  dueDay: number = CARD_DUE_DAY
+  dueDay: number = CARD_DUE_DAY,
+  anticipateWeekend: boolean = false
 ) {
   const clean = purchaseDate.split('T')[0];
   const [y, m, d] = clean.split('-').map(Number);
   if (!y || !m || !d) return null;
 
+  const purchaseObj = new Date(y, m - 1, d);
+  const effectiveClosing = getEffectiveClosingDate(y, m - 1, closingDay, anticipateWeekend);
+
   const closesPreviousMonth = closingDay > dueDay;
   let monthsToAdd = closesPreviousMonth ? 1 : 0;
-  if (d > closingDay) {
+  if (purchaseObj > effectiveClosing) {
     monthsToAdd += 1;
   }
 
@@ -84,6 +109,7 @@ export function getInvoiceDueMonthForPurchase(
   return {
     dueMonth,
     dueDateFormatted,
-    monthLabel
+    monthLabel,
+    effectiveClosingDay: effectiveClosing.getDate()
   };
 }

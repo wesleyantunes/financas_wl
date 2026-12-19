@@ -491,7 +491,8 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 const invoiceInfo = getInvoiceDueMonthForPurchase(
                   date,
                   matchedCard?.closing_day ?? 26,
-                  matchedCard?.due_day ?? 10
+                  matchedCard?.due_day ?? 10,
+                  Boolean(matchedCard?.anticipate_weekend_closing)
                 );
                 if (!invoiceInfo) return null;
                 return (
@@ -504,7 +505,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                     borderRadius: '8px',
                     fontWeight: 500
                   }}>
-                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia {matchedCard?.closing_day ?? 26} · vence {invoiceInfo.dueDateFormatted})
+                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia {invoiceInfo.effectiveClosingDay} · vence {invoiceInfo.dueDateFormatted})
                   </div>
                 );
               })()}

@@ -116,6 +116,7 @@ export interface CreditCardItem {
   due_day: number;
   color: string;
   has_additional_luana: boolean;
+  anticipate_weekend_closing?: boolean;
   active: boolean;
   created_at?: string;
 }
@@ -130,6 +131,7 @@ export const DEFAULT_CREDIT_CARDS: CreditCardItem[] = [
     due_day: 10,
     color: 'emerald',
     has_additional_luana: true,
+    anticipate_weekend_closing: true,
     active: true
   }
 ];
@@ -748,8 +750,8 @@ export async function getMonthData(
     const lastDay = new Date(year, mIndex, 0).getDate();
     const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
 
-    // Para despesas de cartão, a competência do mês M inclui compras do ciclo da fatura (27/M-2 até 26/M-1)
-    const { startDate: cardCycleStart, endDate: cardCycleEnd } = getInvoiceCycleRange(month);
+    // Para despesas de cartão, a competência do mês M inclui compras do ciclo da fatura
+    const { startDate: cardCycleStart, endDate: cardCycleEnd } = getInvoiceCycleRange(month, 26, 10, true);
     const queryStartDate = cardCycleStart < startDate ? cardCycleStart : startDate;
     const queryEndDate = cardCycleEnd > endDate ? cardCycleEnd : endDate;
 
@@ -884,14 +886,15 @@ export async function getCardInvoiceExpenses(
   dueMonth: string,
   paymentMethodOrList: string | string[],
   closingDay: number = 26,
-  dueDay: number = 10
+  dueDay: number = 10,
+  anticipateWeekend: boolean = false
 ): Promise<{
   success: boolean;
   wesleyExpenses: RawExpense[];
   luanaExpenses: RawExpense[];
 }> {
   const methods = Array.isArray(paymentMethodOrList) ? paymentMethodOrList : [paymentMethodOrList];
-  const cacheKey = `card:${dueMonth}:${methods.join('|')}:${closingDay}:${dueDay}`;
+  const cacheKey = `card:${dueMonth}:${methods.join('|')}:${closingDay}:${dueDay}:${anticipateWeekend}`;
   const cached = getCached<{
     success: boolean;
     wesleyExpenses: RawExpense[];
@@ -900,7 +903,7 @@ export async function getCardInvoiceExpenses(
   if (cached) return cached;
 
   try {
-    const { startDate, endDate } = getInvoiceCycleRange(dueMonth, closingDay, dueDay);
+    const { startDate, endDate } = getInvoiceCycleRange(dueMonth, closingDay, dueDay, anticipateWeekend);
 
     const { data, error } = await supabase
       .from('expenses')
@@ -1266,6 +1269,7 @@ export async function addCreditCard(payload: {
   due_day: number;
   color: string;
   has_additional_luana?: boolean;
+  anticipate_weekend_closing?: boolean;
 }): Promise<{ success: boolean; card?: CreditCardItem }> {
   const cleanName = payload.name.trim();
   const id = `card_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -1282,6 +1286,7 @@ export async function addCreditCard(payload: {
     due_day: payload.due_day,
     color: payload.color || 'slate',
     has_additional_luana: Boolean(payload.has_additional_luana),
+    anticipate_weekend_closing: Boolean(payload.anticipate_weekend_closing),
     active: true
   };
 
@@ -1296,7 +1301,7 @@ export async function addCreditCard(payload: {
  */
 export async function updateCreditCard(
   id: string,
-  updates: Partial<Pick<CreditCardItem, 'name' | 'owner' | 'closing_day' | 'due_day' | 'color' | 'has_additional_luana' | 'active'>>
+  updates: Partial<Pick<CreditCardItem, 'name' | 'owner' | 'closing_day' | 'due_day' | 'color' | 'has_additional_luana' | 'anticipate_weekend_closing' | 'active'>>
 ): Promise<{ success: boolean }> {
   const { error } = await supabase
     .from('credit_cards')

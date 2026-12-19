@@ -812,7 +812,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                     const info = getInvoiceDueMonthForPurchase(
                       confirmDate,
                       matchedCard?.closing_day ?? 26,
-                      matchedCard?.due_day ?? 10
+                      matchedCard?.due_day ?? 10,
+                      Boolean(matchedCard?.anticipate_weekend_closing)
                     );
                     if (!info) return null;
                     return (
