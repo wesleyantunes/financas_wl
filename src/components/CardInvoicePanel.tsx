@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   getCardInvoiceExpenses,
   getCreditCards,
@@ -164,8 +164,11 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [savingCard, setSavingCard] = useState(false);
   const [cardModalError, setCardModalError] = useState('');
 
-  const activeCards = cards.filter((c) => c.active);
-  const selectedCard = activeCards.find((c) => c.id === selectedCardId) || activeCards[0] || DEFAULT_CREDIT_CARDS[0];
+  const activeCards = useMemo(() => cards.filter((c) => c.active), [cards]);
+  const selectedCard = useMemo(
+    () => activeCards.find((c) => c.id === selectedCardId) || activeCards[0] || DEFAULT_CREDIT_CARDS[0],
+    [activeCards, selectedCardId]
+  );
 
   // Carrega categorias e cartões
   const loadCardsAndTags = useCallback(async () => {
