@@ -150,7 +150,7 @@ export const DEFAULT_EXPENSE_TAGS = [
   'Outros'
 ];
 
-export const DEFAULT_INCOME_TAGS = ['Salário', 'Freelance', 'Rendimentos', 'Outros'];
+export const DEFAULT_INCOME_TAGS = ['Salário', 'Freelance', 'Rendimentos', 'Resgate Investimento', 'Outros'];
 
 export interface RawBudget {
   ID?: string;
@@ -1328,4 +1328,126 @@ export function buildPaymentMethodOptions(cards: CreditCardItem[]): string[] {
   });
   methods.push('Boleto');
   return methods;
+}
+
+export interface InvestmentMovement {
+  id: string;
+  date: string;
+  description: string;
+  value: number;
+  kind: 'aporte' | 'resgate';
+  owner: string;
+  tag: string;
+}
+
+/**
+ * Busca todos os aportes (despesas com tag Investimentos) e resgates (receitas com tag Resgate)
+ * + regras recorrentes de investimento para cálculo de acumulado e projeção patrimonial.
+ */
+export async function getInvestmentsData(): Promise<{
+  success: boolean;
+  movements: InvestmentMovement[];
+  totalAportes: number;
+  totalResgates: number;
+  netAccumulated: number;
+  monthlyAverageRealized: number;
+  recurringMonthlyTarget: number;
+}> {
+  const cacheKey = 'investments:summary';
+  const cached = getCached<{
+    success: boolean;
+    movements: InvestmentMovement[];
+    totalAportes: number;
+    totalResgates: number;
+    netAccumulated: number;
+    monthlyAverageRealized: number;
+    recurringMonthlyTarget: number;
+  }>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const [aportesRes, resgatesRes, rulesRes] = await Promise.all([
+      supabase
+        .from('expenses')
+        .select('id, date, description, value, user_owner, tag')
+        .ilike('tag', '%Investimento%')
+        .order('date', { ascending: false }),
+      supabase
+        .from('incomes')
+        .select('id, date, description, value, user_owner, tag')
+        .ilike('tag', '%Resgate%')
+        .order('date', { ascending: false }),
+      supabase
+        .from('recurring_rules')
+        .select('description, estimated_value, category_type, active')
+        .eq('active', true)
+        .eq('rule_type', 'expense')
+    ]);
+
+    if (aportesRes.error) throw aportesRes.error;
+    if (resgatesRes.error) throw resgatesRes.error;
+    if (rulesRes.error) throw rulesRes.error;
+
+    const aportes: InvestmentMovement[] = (aportesRes.data || []).map((row) => ({
+      id: String(row.id),
+      date: String(row.date || ''),
+      description: String(row.description || 'Aporte'),
+      value: Math.abs(Number(row.value) || 0),
+      kind: 'aporte',
+      owner: String(row.user_owner || 'Wesley'),
+      tag: String(row.tag || 'Investimentos')
+    }));
+
+    const resgates: InvestmentMovement[] = (resgatesRes.data || []).map((row) => ({
+      id: String(row.id),
+      date: String(row.date || ''),
+      description: String(row.description || 'Resgate'),
+      value: Math.abs(Number(row.value) || 0),
+      kind: 'resgate',
+      owner: String(row.user_owner || 'Wesley'),
+      tag: String(row.tag || 'Resgate Investimento')
+    }));
+
+    const movements = [...aportes, ...resgates].sort((a, b) => b.date.localeCompare(a.date));
+    const totalAportes = aportes.reduce((acc, m) => acc + m.value, 0);
+    const totalResgates = resgates.reduce((acc, m) => acc + m.value, 0);
+    const netAccumulated = totalAportes - totalResgates;
+
+    // Média mensal líquida considerando os meses distintos que tiveram movimentação
+    const distinctMonths = new Set(movements.map((m) => m.date.substring(0, 7)).filter(Boolean));
+    const monthlyAverageRealized = distinctMonths.size > 0
+      ? Math.max(0, netAccumulated / distinctMonths.size)
+      : 0;
+
+    const recurringMonthlyTarget = (rulesRes.data || [])
+      .filter((r) => {
+        const cat = String(r.category_type || '').toLowerCase();
+        const desc = String(r.description || '').toLowerCase();
+        return cat.includes('invest') || desc.includes('guardar') || desc.includes('reserva') || desc.includes('invest');
+      })
+      .reduce((acc, r) => acc + (Number(r.estimated_value) || 0), 0);
+
+    const result = {
+      success: true,
+      movements,
+      totalAportes,
+      totalResgates,
+      netAccumulated,
+      monthlyAverageRealized,
+      recurringMonthlyTarget
+    };
+    setCached(cacheKey, result);
+    return result;
+  } catch (error) {
+    console.error('Erro ao buscar dados de investimentos:', error);
+    return {
+      success: false,
+      movements: [],
+      totalAportes: 0,
+      totalResgates: 0,
+      netAccumulated: 0,
+      monthlyAverageRealized: 0,
+      recurringMonthlyTarget: 0
+    };
+  }
 }

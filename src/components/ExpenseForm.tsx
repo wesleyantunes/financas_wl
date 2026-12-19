@@ -12,7 +12,7 @@ import type { CreditCardItem } from '../services/api';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
-import { Landmark, Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X } from 'lucide-react';
+import { Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X, Plus, Check } from 'lucide-react';
 
 interface ExpenseFormProps {
   url: string;
@@ -35,7 +35,6 @@ interface ExpenseDraft {
   isShared?: boolean;
   wesleySplit?: number;
   isInstallment?: boolean;
-  isCardCredit?: boolean;
   installments?: string;
   paymentMethod?: string;
 }
@@ -67,7 +66,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
   const [isShared, setIsShared] = useState(Boolean(initialDraft?.isShared));
   const [wesleySplit, setWesleySplit] = useState(initialDraft?.wesleySplit ?? 50);
   const [isInstallment, setIsInstallment] = useState(Boolean(initialDraft?.isInstallment));
-  const [isCardCredit, setIsCardCredit] = useState(Boolean(initialDraft?.isCardCredit));
   const [installments, setInstallments] = useState(initialDraft?.installments || '2');
   const [creditCards, setCreditCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
   const [paymentMethod, setPaymentMethod] = useState<string>(
@@ -86,7 +84,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         isShared,
         wesleySplit,
         isInstallment,
-        isCardCredit,
         installments,
         paymentMethod
       };
@@ -94,7 +91,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
     } catch {
       // ignora erro de quota
     }
-  }, [entryType, description, value, date, selectedTag, isShared, wesleySplit, isInstallment, isCardCredit, installments, paymentMethod]);
+  }, [entryType, description, value, date, selectedTag, isShared, wesleySplit, isInstallment, installments, paymentMethod]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -148,9 +145,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
     }
 
     const parsedInstallments = parseInt(installments);
-    const isCardMethod = isCardPaymentMethod(paymentMethod);
-    const applyCredit = entryType === 'expense' && isCardMethod && isCardCredit;
-    if (!applyCredit && isInstallment) {
+    if (isInstallment) {
       if (isNaN(parsedInstallments) || parsedInstallments < 2) {
         setError('O número de parcelas deve ser no mínimo 2.');
         return;
@@ -197,7 +192,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           parsedValue,
           selectedTag
         ]);
-      } else if (!applyCredit && isInstallment) {
+      } else if (isInstallment) {
         const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
         const installmentGroupId = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
@@ -223,12 +218,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         }
       } else {
         const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const finalVal = applyCredit ? -Math.abs(parsedValue) : Math.abs(parsedValue);
         generatedExpenses.push([
           id,
           date,
           description,
-          finalVal,
+          Math.abs(parsedValue),
           selectedTag,
           isShared,
           "", // Sem ID de parcelamento
@@ -245,12 +239,10 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         entryType === 'receivable'
           ? isInstallment
             ? `${parsedInstallments} parcelas de recebimento gravadas!`
-            : 'Recebimento cadastrado com sucesso!'
-          : applyCredit
-            ? 'Crédito / Cashback lançado na fatura!'
-            : isInstallment
-              ? `${parsedInstallments} parcelas gravadas com sucesso!`
-              : 'Despesa cadastrada com sucesso!'
+            : 'Receita cadastrada com sucesso!'
+          : isInstallment
+            ? `${parsedInstallments} parcelas gravadas com sucesso!`
+            : 'Despesa cadastrada com sucesso!'
       );
 
       // Limpeza do formulário e do rascunho
@@ -266,7 +258,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       setIsShared(false);
       setWesleySplit(50);
       setIsInstallment(false);
-      setIsCardCredit(false);
       setInstallments('2');
       setPaymentMethod('Pix');
 
@@ -314,11 +305,10 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       <div className={isModal ? '' : 'glass-card'} style={{ width: '100%', padding: isModal ? '24px' : undefined }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
           <div>
-            <h2 style={{ fontSize: '1.3rem', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Landmark size={20} style={{ color: 'var(--color-primary)' }} />
-              Novo Lançamento
+            <h2 style={{ fontSize: '1.25rem', marginBottom: '2px', letterSpacing: '-0.02em' }}>
+              Novo lançamento
             </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
               Lançando como <strong style={{ color: 'var(--text-title)' }}>{currentUser}</strong>
             </p>
           </div>
@@ -343,32 +333,28 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           )}
         </div>
 
-        {/* Switch Despesa/Recebimento */}
+        {/* Switch Despesa / Receita */}
         <div style={{
           display: 'flex',
           backgroundColor: 'var(--bg-tertiary)',
-          borderRadius: '12px',
+          borderRadius: '14px',
           padding: '4px',
-          marginBottom: '20px'
+          marginBottom: '18px'
         }}>
           <button
             type="button"
             onClick={() => handleEntryTypeChange('expense')}
             style={{
               flex: 1,
-              padding: '9px 14px',
-              borderRadius: '9px',
+              padding: '10px 14px',
+              borderRadius: '10px',
               border: 'none',
               backgroundColor: entryType === 'expense' ? 'var(--color-primary)' : 'transparent',
               color: entryType === 'expense' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: '600',
+              fontWeight: '700',
               fontSize: '0.9rem',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
+              transition: 'all 0.15s ease'
             }}
           >
             Despesa
@@ -378,22 +364,18 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             onClick={() => handleEntryTypeChange('receivable')}
             style={{
               flex: 1,
-              padding: '9px 14px',
-              borderRadius: '9px',
+              padding: '10px 14px',
+              borderRadius: '10px',
               border: 'none',
               backgroundColor: entryType === 'receivable' ? 'var(--color-primary)' : 'transparent',
               color: entryType === 'receivable' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: '600',
+              fontWeight: '700',
               fontSize: '0.9rem',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
+              transition: 'all 0.15s ease'
             }}
           >
-            Recebimento
+            Receita
           </button>
         </div>
 
@@ -404,19 +386,70 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             gap: '10px',
             backgroundColor: 'var(--color-danger-glow)',
             border: '1px solid var(--color-danger)',
-            borderRadius: '8px',
+            borderRadius: '10px',
             padding: '12px 16px',
             color: 'var(--color-danger)',
-            fontSize: '0.9rem',
+            fontSize: '0.88rem',
             textAlign: 'left',
-            marginBottom: '20px'
+            marginBottom: '16px'
           }}>
             <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+          {/* Valor Hero Centralizado */}
+          <div style={{
+            backgroundColor: 'var(--bg-primary)',
+            border: '1px solid var(--border-glass)',
+            borderRadius: '16px',
+            padding: '14px 16px',
+            textAlign: 'center'
+          }}>
+            <label
+              htmlFor="expense-value"
+              style={{
+                display: 'block',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--text-muted)',
+                marginBottom: '4px'
+              }}
+            >
+              Valor
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-muted)' }}>R$</span>
+              <input
+                id="expense-value"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                placeholder="0,00"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                disabled={submitting}
+                autoComplete="off"
+                style={{
+                  width: '170px',
+                  background: 'transparent',
+                  border: 'none',
+                  outline: 'none',
+                  fontSize: '2rem',
+                  fontWeight: 800,
+                  letterSpacing: '-0.03em',
+                  color: 'var(--text-title)',
+                  textAlign: 'center',
+                  fontVariantNumeric: 'tabular-nums'
+                }}
+              />
+            </div>
+          </div>
 
           {/* Descrição */}
           <div className="form-group">
@@ -428,7 +461,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
               id="expense-desc"
               type="text"
               className="form-control"
-              placeholder={entryType === 'expense' ? "Ex: Supermercado, Combustível, Aluguel" : "Ex: Salário, Freelance, Rendimentos"}
+              placeholder={entryType === 'expense' ? "Ex: Ração, Supermercado, Aluguel" : "Ex: Salário, Freelance, Reembolso"}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={submitting}
@@ -436,46 +469,81 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             />
           </div>
 
-          {/* Valor */}
-          <div className="form-group">
-            <label className="form-label" htmlFor="expense-value">
-              Valor (R$)
-            </label>
-            <input
-              id="expense-value"
-              type="number"
-              step="0.01"
-              min="0.01"
-              className="form-control"
-              placeholder="0,00"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              disabled={submitting}
-              autoComplete="off"
-            />
+          {/* Data e Meio de Pagamento */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: entryType === 'expense' ? 'repeat(auto-fit, minmax(170px, 1fr))' : '1fr',
+            gap: '12px'
+          }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="expense-date">
+                <Calendar size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
+                Data {entryType === 'expense' ? 'da Compra' : 'do Recebimento'}
+              </label>
+              <input
+                id="expense-date"
+                type="date"
+                className="form-control"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+
+            {entryType === 'expense' && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="expense-payment-method">
+                  <CreditCard size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
+                  Pagamento
+                </label>
+                <select
+                  id="expense-payment-method"
+                  className="form-control"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  disabled={submitting}
+                  style={{ cursor: 'pointer' }}
+                >
+                  {Array.from(new Set([...paymentMethodOptions, paymentMethod])).map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {/* Data */}
-          <div className="form-group">
-            <label className="form-label" htmlFor="expense-date">
-              <Calendar size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-              Data {entryType === 'expense' ? 'de Vencimento / Compra' : 'do Recebimento'}
-            </label>
-            <input
-              id="expense-date"
-              type="date"
-              className="form-control"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              disabled={submitting}
-            />
-          </div>
+          {/* Prévia de Fatura (somente quando cartão) */}
+          {entryType === 'expense' && isCardPaymentMethod(paymentMethod) && (() => {
+            const matchedCard = creditCards.find(
+              (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
+            );
+            const invoiceInfo = getInvoiceDueMonthForPurchase(
+              date,
+              matchedCard?.closing_day ?? 26,
+              matchedCard?.due_day ?? 10,
+              Boolean(matchedCard?.anticipate_weekend_closing)
+            );
+            if (!invoiceInfo) return null;
+            return (
+              <div style={{
+                marginTop: '-6px',
+                fontSize: '0.78rem',
+                color: 'var(--color-primary)',
+                background: 'var(--color-primary-soft)',
+                padding: '7px 12px',
+                borderRadius: '10px',
+                fontWeight: 500
+              }}>
+                Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia {invoiceInfo.effectiveClosingDay} · vence {invoiceInfo.dueDateFormatted})
+              </div>
+            );
+          })()}
 
           {/* Categoria / Tag (múltipla seleção) */}
           <div className="form-group">
             <label className="form-label">
               <Tag size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-              Categorias (Tag)
+              Categorias (toque em 1 ou mais)
             </label>
             <TagMultiSelect
               options={tagsList}
@@ -485,142 +553,57 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             />
           </div>
 
-          {/* Meio de Pagamento (somente para despesas) */}
-          {entryType === 'expense' && (
-            <div className="form-group">
-              <label className="form-label" htmlFor="expense-payment-method">
-                <CreditCard size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-                Meio de Pagamento
-              </label>
-              <select
-                id="expense-payment-method"
-                className="form-control"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                disabled={submitting}
-                style={{ cursor: 'pointer' }}
-              >
-                {Array.from(new Set([...paymentMethodOptions, paymentMethod])).map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-              {isCardPaymentMethod(paymentMethod) && (() => {
-                const matchedCard = creditCards.find(
-                  (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
-                );
-                const invoiceInfo = getInvoiceDueMonthForPurchase(
-                  date,
-                  matchedCard?.closing_day ?? 26,
-                  matchedCard?.due_day ?? 10,
-                  Boolean(matchedCard?.anticipate_weekend_closing)
-                );
-                if (!invoiceInfo) return null;
-                return (
-                  <div style={{
-                    marginTop: '6px',
-                    fontSize: '0.78rem',
-                    color: 'var(--color-primary)',
-                    background: 'var(--color-primary-soft)',
-                    padding: '6px 10px',
-                    borderRadius: '8px',
-                    fontWeight: 500
-                  }}>
-                    Entrará na fatura de <strong>{invoiceInfo.monthLabel}</strong> (fecha dia {invoiceInfo.effectiveClosingDay} · vence {invoiceInfo.dueDateFormatted})
-                  </div>
-                );
-              })()}
-              {isCardPaymentMethod(paymentMethod) && (
-                <label style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  marginTop: '10px',
-                  fontSize: '0.84rem',
-                  fontWeight: 500,
-                  color: 'var(--text-main)',
-                  cursor: 'pointer'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={isCardCredit}
-                    onChange={(e) => {
-                      setIsCardCredit(e.target.checked);
-                      if (e.target.checked) setIsInstallment(false);
-                    }}
-                    disabled={submitting}
-                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
-                  />
-                  <span>Crédito / Cashback na fatura (abate do total)</span>
-                </label>
-              )}
-            </div>
-          )}
-
-          {/* Toggles (Compartilhado & Parcelado) */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: entryType === 'expense' ? '1fr 1fr' : '1fr',
-            gap: '12px',
-            backgroundColor: 'var(--bg-secondary)',
-            padding: '14px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-glass)'
-          }}>
-            {/* Compartilhado (somente para despesas) */}
+          {/* Opções expansíveis (recolhidas por padrão) */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             {entryType === 'expense' && (
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                cursor: 'pointer',
-                fontSize: '0.9rem',
-                fontWeight: '500'
-              }}>
-                <input
-                  type="checkbox"
-                  checked={isShared}
-                  onChange={(e) => setIsShared(e.target.checked)}
-                  disabled={submitting}
-                  style={{
-                    width: '16px',
-                    height: '16px',
-                    accentColor: 'var(--color-primary)',
-                    cursor: 'pointer'
-                  }}
-                />
-                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Users size={14} style={{ color: 'var(--text-muted)' }} />
-                  Compartilhado
-                </span>
-              </label>
+              <button
+                type="button"
+                onClick={() => setIsShared((prev) => !prev)}
+                disabled={submitting}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  borderRadius: '999px',
+                  border: `1px solid ${isShared ? 'var(--color-primary)' : 'var(--border-glass)'}`,
+                  backgroundColor: isShared ? 'var(--color-primary-soft)' : 'var(--bg-tertiary)',
+                  color: isShared ? 'var(--color-primary)' : 'var(--text-main)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {isShared ? <Check size={14} /> : <Plus size={14} />}
+                <Users size={13} />
+                Dividir (Wesley / Luana)
+              </button>
             )}
 
-            {/* Parcelado (despesa e recebimento) */}
-            <label style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              cursor: 'pointer',
-              fontSize: '0.9rem',
-              fontWeight: '500'
-            }}>
-              <input
-                type="checkbox"
-                checked={isInstallment}
-                onChange={(e) => setIsInstallment(e.target.checked)}
-                disabled={submitting || (entryType === 'expense' && isCardCredit)}
-                style={{
-                  width: '16px',
-                  height: '16px',
-                  accentColor: 'var(--color-primary)',
-                  cursor: 'pointer'
-                }}
-              />
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <RefreshCw size={14} style={{ color: 'var(--text-muted)' }} />
-                {entryType === 'receivable' ? 'Recebimento Parcelado' : 'Parcelado'}
-              </span>
-            </label>
+            <button
+              type="button"
+              onClick={() => setIsInstallment((prev) => !prev)}
+              disabled={submitting}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '999px',
+                border: `1px solid ${isInstallment ? 'var(--color-primary)' : 'var(--border-glass)'}`,
+                backgroundColor: isInstallment ? 'var(--color-primary-soft)' : 'var(--bg-tertiary)',
+                color: isInstallment ? 'var(--color-primary)' : 'var(--text-main)',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              {isInstallment ? <Check size={14} /> : <Plus size={14} />}
+              <RefreshCw size={13} />
+              {entryType === 'receivable' ? 'Receber parcelado' : 'Parcelar'}
+            </button>
           </div>
 
           {/* Divisão da Despesa Compartilhada */}
@@ -637,22 +620,22 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 flexDirection: 'column',
                 gap: '10px',
                 padding: '14px 16px',
-                backgroundColor: 'var(--bg-secondary)',
+                backgroundColor: 'var(--bg-primary)',
                 border: '1px solid var(--border-glass)',
-                borderRadius: '8px',
+                borderRadius: '14px',
                 animation: 'fade-in 0.2s ease'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', fontWeight: 500 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                    <span style={{ color: '#00b4d8', fontWeight: 600 }}>Wesley {wesleySplit}%</span>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
+                    <span style={{ color: 'var(--color-wesley)', fontWeight: 700 }}>Wesley {wesleySplit}%</span>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-title)', fontWeight: 700 }}>
                       {fmtBRL(wesleyAmount)}
                     </span>
                   </div>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Divisão</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Divisão</span>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    <span style={{ color: '#ff007f', fontWeight: 600 }}>Luana {100 - wesleySplit}%</span>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
+                    <span style={{ color: 'var(--color-luana)', fontWeight: 700 }}>Luana {100 - wesleySplit}%</span>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-title)', fontWeight: 700 }}>
                       {fmtBRL(luanaAmount)}
                     </span>
                   </div>
@@ -672,15 +655,15 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           })()}
 
           {/* Campos Adicionais de Parcelamento */}
-          {isInstallment && !(entryType === 'expense' && isCardCredit) && (
+          {isInstallment && (
             <div style={{
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
-              padding: '16px',
-              backgroundColor: 'var(--bg-secondary)',
+              padding: '14px 16px',
+              backgroundColor: 'var(--bg-primary)',
               border: '1px solid var(--border-glass)',
-              borderRadius: '8px',
+              borderRadius: '14px',
               animation: 'slide-down 0.2s ease',
               textAlign: 'left'
             }}>
@@ -700,7 +683,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 />
               </div>
               {value && !isNaN(parseFloat(value)) && (
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
                   <span>Valor estimado por parcela:</span>
                   <strong style={{ color: 'var(--color-primary)' }}>
                     R$ {(parseFloat(value) / (parseInt(installments) || 2)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -710,15 +693,15 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
             </div>
           )}
 
-          {/* Submit Buttons */}
-          <div style={{ display: 'flex', gap: '12px', marginTop: '10px' }}>
+          {/* Submit Button */}
+          <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
             <button
               type="submit"
               className="btn btn-primary"
               disabled={submitting}
-              style={{ flex: 2 }}
+              style={{ flex: 1, padding: '13px 16px', borderRadius: '14px', fontSize: '0.95rem' }}
             >
-              {submitting ? 'Gravando...' : 'Confirmar Lançamento'}
+              {submitting ? 'Gravando...' : 'Confirmar lançamento'}
             </button>
           </div>
 

@@ -14,6 +14,7 @@ import { ForecastPanel } from './components/ForecastPanel';
 import { ComparisonPanel } from './components/ComparisonPanel';
 import { ImportPanel } from './components/ImportPanel';
 import { CategoriesPanel } from './components/CategoriesPanel';
+import { InvestmentsPanel } from './components/InvestmentsPanel';
 import {
   Wallet,
   LogOut,
@@ -28,10 +29,10 @@ import {
   BarChart2,
   Upload,
   Tags,
+  PiggyBank,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  LayoutGrid,
   X,
   Sun,
   Moon
@@ -42,6 +43,7 @@ export type AppTab =
   | 'recurring'
   | 'cards'
   | 'history'
+  | 'investments'
   | 'categories'
   | 'forecast'
   | 'comparison'
@@ -51,15 +53,16 @@ export type AppTab =
 
 const TAB_TITLES: Record<AppTab, string> = {
   dashboard: 'Início',
-  recurring: 'Contas Recorrentes',
-  cards: 'Cartões de Crédito',
+  recurring: 'Contas',
+  cards: 'Carteira',
   history: 'Extrato',
-  categories: 'Categorias (Tags)',
-  forecast: 'Previsão de Saldo',
-  comparison: 'Comparar Meses',
-  settlement: 'Acerto do Casal',
-  budget: 'Orçamento por Categoria',
-  import: 'Importar Fatura / Extrato'
+  investments: 'Investimentos',
+  categories: 'Categorias',
+  forecast: 'Previsão',
+  comparison: 'Comparar',
+  settlement: 'Acerto',
+  budget: 'Orçamento',
+  import: 'Importar'
 };
 
 const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history']);
@@ -70,8 +73,9 @@ const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
 const formatMonthShort = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
   const d = new Date(y, m - 1, 1);
-  const label = d.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
-  return label.charAt(0).toUpperCase() + label.slice(1).replace('.', '');
+  const monthName = d.toLocaleDateString('pt-BR', { month: 'long' });
+  const capitalized = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  return `${capitalized} ${String(y).slice(-2)}`;
 };
 
 function App() {
@@ -287,12 +291,13 @@ function App() {
 
   const primaryNav: { id: AppTab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Início', icon: <Home size={19} /> },
-    { id: 'recurring', label: 'Recorrentes', icon: <CalendarClock size={19} /> },
-    { id: 'cards', label: 'Cartões', icon: <CreditCard size={19} /> },
+    { id: 'recurring', label: 'Contas', icon: <CalendarClock size={19} /> },
+    { id: 'cards', label: 'Carteira', icon: <CreditCard size={19} /> },
     { id: 'history', label: 'Extrato', icon: <ReceiptText size={19} /> }
   ];
 
   const extraNav: { id: AppTab; label: string; desc: string; icon: React.ReactNode }[] = [
+    { id: 'investments', label: 'Investimentos', desc: 'Acumulado e 1/5/10 anos', icon: <PiggyBank size={18} /> },
     { id: 'categories', label: 'Categorias', desc: 'Cadastrar e inativar tags', icon: <Tags size={18} /> },
     { id: 'forecast', label: 'Previsão', desc: 'Saldo projetado 30/60/90d', icon: <TrendingUp size={18} /> },
     { id: 'comparison', label: 'Comparar', desc: 'Evolução entre meses', icon: <BarChart2 size={18} /> },
@@ -309,10 +314,10 @@ function App() {
       <aside className="desktop-sidebar">
         <div style={{ padding: '4px 8px 20px' }}>
           <div className="logo-text">
-            <div className="logo-badge">
-              <Wallet size={18} />
+            <div className="logo-badge" style={{ fontWeight: 900, fontSize: '0.82rem', letterSpacing: '-0.04em' }}>
+              WL
             </div>
-            <span>Finanças <span style={{ color: 'var(--color-primary)' }}>WL</span></span>
+            <span>Finanças <span style={{ color: 'var(--color-primary)' }}>DUO</span></span>
           </div>
         </div>
 
@@ -414,23 +419,22 @@ function App() {
 
       {/* Main Column */}
       <div className="app-main-column">
-        {/* Top Bar */}
+        {/* Top Bar (DUO Mobile-First) */}
         <header className="app-topbar">
           <div className="topbar-row-main">
-            {/* Left: Page title (desktop) or compact logo + title (mobile) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <div className="mobile-only" style={{ alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                <div className="logo-badge" style={{ width: '28px', height: '28px', borderRadius: '8px' }}>
-                  <Wallet size={15} />
-                </div>
+            {/* Left: Brand eyebrow + Page Title */}
+            <div style={{ minWidth: 0 }}>
+              <div className="mobile-only" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.1 }}>
+                Finanças <span style={{ color: 'var(--color-primary)', fontWeight: 800, marginLeft: '3px' }}>DUO</span>
               </div>
               <h1 style={{
-                fontSize: '1.05rem',
-                fontWeight: 700,
+                fontSize: '1.2rem',
+                fontWeight: 800,
                 color: 'var(--text-title)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
-                textOverflow: 'ellipsis'
+                textOverflow: 'ellipsis',
+                lineHeight: 1.2
               }}>
                 {TAB_TITLES[activeTab]}
               </h1>
@@ -438,14 +442,15 @@ function App() {
 
             {/* Right controls */}
             <div className="topbar-controls">
-              {/* Desktop Global Month Switcher */}
+              {/* Month Switcher (grande e tátil: Janeiro 27) */}
               {MONTHLY_TABS.has(activeTab) && (
-                <div className="topbar-month-desktop" style={{
+                <div style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   background: 'var(--bg-tertiary)',
-                  borderRadius: '10px',
-                  padding: '2px',
+                  border: '1px solid var(--border-glass)',
+                  borderRadius: '14px',
+                  padding: '4px',
                   gap: '2px'
                 }}>
                   <button
@@ -457,23 +462,23 @@ function App() {
                       background: 'transparent',
                       border: 'none',
                       color: 'var(--text-main)',
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '8px',
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '10px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: isAtMinMonth ? 'not-allowed' : 'pointer',
-                      opacity: isAtMinMonth ? 0.35 : 1
+                      opacity: isAtMinMonth ? 0.3 : 1
                     }}
                   >
-                    <ChevronLeft size={16} />
+                    <ChevronLeft size={18} />
                   </button>
                   <span style={{
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
+                    fontSize: '0.88rem',
+                    fontWeight: 700,
                     color: 'var(--text-title)',
-                    minWidth: '82px',
+                    minWidth: '94px',
                     textAlign: 'center',
                     userSelect: 'none'
                   }}>
@@ -487,149 +492,69 @@ function App() {
                       background: 'transparent',
                       border: 'none',
                       color: 'var(--text-main)',
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '8px',
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '10px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer'
                     }}
                   >
-                    <ChevronRight size={16} />
+                    <ChevronRight size={18} />
                   </button>
                 </div>
               )}
 
-              {/* Theme Toggle */}
+              {/* Desktop Theme Toggle */}
               <button
                 type="button"
+                className="desktop-only"
                 onClick={toggleTheme}
                 aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
                 title={theme === 'light' ? 'Tema escuro' : 'Tema claro'}
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '9px',
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '12px',
                   border: '1px solid var(--border-glass)',
                   background: 'var(--bg-secondary)',
                   color: 'var(--text-main)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+              </button>
+
+              {/* Profile Avatar Button (abre Bottom Sheet de Perfil, Tema e Ferramentas) */}
+              <button
+                type="button"
+                onClick={() => setShowMoreSheet(true)}
+                aria-label="Perfil, Tema e Ferramentas"
+                title={`Perfil ativo: ${currentUser} (clique para opções)`}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '14px',
+                  border: `1.5px solid var(--color-primary)`,
+                  background: 'var(--color-primary-soft)',
+                  color: 'var(--color-primary)',
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
-                  flexShrink: 0,
-                  transition: 'all 0.15s ease'
+                  flexShrink: 0
                 }}
               >
-                {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-              </button>
-
-              {/* User Toggle Switch */}
-              <div style={{
-                display: 'inline-flex',
-                background: 'var(--bg-tertiary)',
-                borderRadius: '9px',
-                padding: '2px'
-              }}>
-                {(['Wesley', 'Luana'] as const).map((user) => (
-                  <button
-                    key={user}
-                    type="button"
-                    onClick={() => handleUserToggle(user)}
-                    style={{
-                      background: currentUser === user ? 'var(--bg-secondary)' : 'transparent',
-                      color: currentUser === user ? 'var(--color-primary)' : 'var(--text-muted)',
-                      border: 'none',
-                      borderRadius: '7px',
-                      padding: '4px 8px',
-                      fontSize: '0.78rem',
-                      fontWeight: currentUser === user ? 700 : 500,
-                      cursor: 'pointer',
-                      boxShadow: currentUser === user ? 'var(--shadow-sm)' : 'none',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {user}
-                  </button>
-                ))}
-              </div>
-
-              {/* Mobile "Mais" tools button */}
-              <button
-                type="button"
-                className="mobile-only btn-ghost"
-                onClick={() => setShowMoreSheet(true)}
-                aria-label="Mais ferramentas"
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '9px',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: isExtraActive ? 'var(--color-primary)' : 'var(--text-muted)',
-                  background: isExtraActive ? 'var(--color-primary-soft)' : 'transparent',
-                  cursor: 'pointer'
-                }}
-              >
-                <LayoutGrid size={18} />
+                {currentUser[0]}
               </button>
             </div>
           </div>
-
-          {/* Mobile Month Switcher (2nd clean row, zero overflow) */}
-          {MONTHLY_TABS.has(activeTab) && (
-            <div className="topbar-month-mobile">
-              <button
-                type="button"
-                onClick={() => handleStepMonth(-1)}
-                disabled={isAtMinMonth}
-                aria-label="Mês anterior"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-main)',
-                  width: '32px',
-                  height: '28px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: isAtMinMonth ? 'not-allowed' : 'pointer',
-                  opacity: isAtMinMonth ? 0.35 : 1
-                }}
-              >
-                <ChevronLeft size={17} />
-              </button>
-              <span style={{
-                fontSize: '0.86rem',
-                fontWeight: 700,
-                color: 'var(--text-title)',
-                userSelect: 'none'
-              }}>
-                {formatMonthShort(selectedMonth)}
-              </span>
-              <button
-                type="button"
-                onClick={() => handleStepMonth(1)}
-                aria-label="Próximo mês"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-main)',
-                  width: '32px',
-                  height: '28px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer'
-                }}
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-          )}
         </header>
 
         {/* Main Content */}
@@ -682,6 +607,7 @@ function App() {
             />
           )}
 
+          {activeTab === 'investments' && <InvestmentsPanel key={`investments-${refreshKey}`} currentUser={currentUser} />}
           {activeTab === 'categories' && <CategoriesPanel key={`categories-${refreshKey}`} />}
           {activeTab === 'forecast' && <ForecastPanel key={`forecast-${refreshKey}`} url="" token="" />}
           {activeTab === 'comparison' && <ComparisonPanel key={`comparison-${refreshKey}`} url="" token="" />}
@@ -705,10 +631,10 @@ function App() {
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'recurring' ? 'active' : ''}`}
-          onClick={() => setActiveTab('recurring')}
+          onClick={() => handleNavigate('recurring')}
         >
           <CalendarClock size={20} />
-          <span>Recorrentes</span>
+          <span>Contas</span>
         </button>
 
         <button
@@ -723,16 +649,16 @@ function App() {
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'cards' ? 'active' : ''}`}
-          onClick={() => setActiveTab('cards')}
+          onClick={() => handleNavigate('cards')}
         >
           <CreditCard size={20} />
-          <span>Cartões</span>
+          <span>Carteira</span>
         </button>
 
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => setActiveTab('history')}
+          onClick={() => handleNavigate('history')}
         >
           <ReceiptText size={20} />
           <span>Extrato</span>
@@ -761,7 +687,7 @@ function App() {
         </div>
       )}
 
-      {/* Mobile "Mais ferramentas" Sheet */}
+      {/* Profile, Theme & More Tools Bottom Sheet */}
       {showMoreSheet && (
         <div
           className="modal-backdrop"
@@ -770,8 +696,31 @@ function App() {
           }}
         >
           <div className="modal-sheet" style={{ padding: '22px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '1.1rem' }}>Mais ferramentas</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <div style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '14px',
+                  border: '1.5px solid var(--color-primary)',
+                  background: 'var(--color-primary-soft)',
+                  color: 'var(--color-primary)',
+                  fontWeight: 800,
+                  fontSize: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  {currentUser[0]}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-title)' }}>{currentUser}</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {session.user?.email}
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 className="btn-ghost"
@@ -782,13 +731,94 @@ function App() {
               </button>
             </div>
 
+            {/* Perfil ativo */}
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                Perfil ativo para lançamentos
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--bg-tertiary)', borderRadius: '12px', padding: '4px' }}>
+                {(['Wesley', 'Luana'] as const).map((user) => (
+                  <button
+                    key={user}
+                    type="button"
+                    onClick={() => handleUserToggle(user)}
+                    style={{
+                      padding: '9px',
+                      borderRadius: '9px',
+                      border: 'none',
+                      background: currentUser === user ? 'var(--color-primary)' : 'transparent',
+                      color: currentUser === user ? 'var(--text-on-primary)' : 'var(--text-muted)',
+                      fontWeight: 700,
+                      fontSize: '0.86rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {user}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Aparência (Tema) */}
+            <div style={{ marginBottom: '18px' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                Aparência
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--bg-tertiary)', borderRadius: '12px', padding: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  style={{
+                    padding: '9px',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: theme === 'dark' ? 'var(--bg-secondary)' : 'transparent',
+                    color: theme === 'dark' ? 'var(--text-title)' : 'var(--text-muted)',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Moon size={15} /> Escuro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  style={{
+                    padding: '9px',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: theme === 'light' ? 'var(--bg-secondary)' : 'transparent',
+                    color: theme === 'light' ? 'var(--text-title)' : 'var(--text-muted)',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Sun size={15} /> Claro
+                </button>
+              </div>
+            </div>
+
+            {/* Mais ferramentas */}
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '8px' }}>
+              Mais ferramentas
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
               {extraNav.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setActiveTab(item.id);
+                    handleNavigate(item.id);
                     setShowMoreSheet(false);
                   }}
                   style={{
@@ -796,7 +826,7 @@ function App() {
                     flexDirection: 'column',
                     alignItems: 'flex-start',
                     gap: '6px',
-                    padding: '14px',
+                    padding: '13px',
                     borderRadius: '14px',
                     border: `1px solid ${activeTab === item.id ? 'var(--color-primary)' : 'var(--border-glass)'}`,
                     background: activeTab === item.id ? 'var(--color-primary-soft)' : 'var(--bg-primary)',
@@ -807,34 +837,27 @@ function App() {
                 >
                   {item.icon}
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{item.label}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 400 }}>{item.desc}</div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>{item.label}</div>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 400 }}>{item.desc}</div>
                   </div>
                 </button>
               ))}
             </div>
 
-            <div style={{
-              borderTop: '1px solid var(--border-glass)',
-              paddingTop: '14px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px'
-            }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {session.user?.email}
-              </span>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="btn btn-secondary"
-                style={{ width: 'auto', padding: '8px 14px', fontSize: '0.82rem', color: 'var(--color-danger)' }}
-              >
-                <LogOut size={15} />
-                Sair
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn"
+              style={{
+                background: 'var(--color-danger-glow)',
+                color: 'var(--color-danger)',
+                padding: '11px',
+                fontSize: '0.86rem'
+              }}
+            >
+              <LogOut size={16} />
+              Sair da conta
+            </button>
           </div>
         </div>
       )}

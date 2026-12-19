@@ -379,8 +379,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         )}
       </section>
 
-      {/* Quick Action Cards: Pending Recurring + Couple Balance */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '14px' }}>
+      {/* Quick Action Cards: Pending Recurring + Couple Balance + Investments */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
         {/* Pending Recurring */}
         <div
           className="glass-card"
@@ -462,6 +462,48 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 Wesley {formatBRL(wesleyPaid)} · Luana {formatBRL(luanaPaid)}
+              </div>
+            </div>
+          </div>
+          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
+        </div>
+
+        {/* Investments Shortcut */}
+        <div
+          className="glass-card"
+          onClick={() => onNavigate && onNavigate('investments')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '14px',
+            cursor: onNavigate ? 'pointer' : 'default',
+            padding: '18px 20px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{
+              width: '42px',
+              height: '42px',
+              borderRadius: '12px',
+              background: 'var(--color-primary-soft)',
+              color: 'var(--color-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <TrendingUp size={20} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                Investimentos
+              </div>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                Acumulado e 1/5/10 anos
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Aportes, resgates e projeção
               </div>
             </div>
           </div>

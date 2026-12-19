@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../services/supabase';
-import { Wallet, Mail, Lock, AlertCircle, CheckCircle2, ArrowRight, UserPlus, LogIn } from 'lucide-react';
+import { Mail, Lock, AlertCircle, CheckCircle2, ArrowRight, UserPlus, LogIn } from 'lucide-react';
 
 interface AuthScreenProps {
   onSuccess?: () => void;
@@ -113,26 +113,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ externalError }) => {
         padding: '36px 28px',
         boxShadow: 'var(--shadow-lg)'
       }}>
-        {/* Logo */}
+        {/* Logo DUO */}
         <div style={{
-          width: '56px',
-          height: '56px',
-          borderRadius: '16px',
-          background: 'var(--color-primary)',
-          color: '#FFFFFF',
+          width: '60px',
+          height: '60px',
+          borderRadius: '18px',
+          background: 'linear-gradient(135deg, #10b981, #059669)',
+          color: '#06281c',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
+          fontWeight: 800,
+          fontSize: '1.35rem',
+          letterSpacing: '-0.04em',
           marginBottom: '16px',
-          boxShadow: '0 8px 20px rgba(5, 150, 105, 0.25)'
+          boxShadow: '0 10px 24px rgba(16, 185, 129, 0.28)'
         }}>
-          <Wallet size={28} />
+          WL
         </div>
         <h1 style={{ fontSize: '1.75rem', marginBottom: '6px', letterSpacing: '-0.03em' }}>
-          Finanças <span style={{ color: 'var(--color-primary)' }}>WL</span>
+          Finanças <span style={{ color: 'var(--color-primary)' }}>DUO</span>
         </h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '26px' }}>
-          Controle financeiro simples e prático para o dia a dia
+          Finanças a dois, sem planilha.
         </p>
 
         {/* Botão Google Login */}
