@@ -150,7 +150,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
     const parsedInstallments = parseInt(installments);
     const isCardMethod = isCardPaymentMethod(paymentMethod);
     const applyCredit = entryType === 'expense' && isCardMethod && isCardCredit;
-    if (entryType === 'expense' && !applyCredit && isInstallment) {
+    if (!applyCredit && isInstallment) {
       if (isNaN(parsedInstallments) || parsedInstallments < 2) {
         setError('O número de parcelas deve ser no mínimo 2.');
         return;
@@ -170,12 +170,30 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         return `${y}-${m}-${day}`;
       };
 
-      if (entryType === 'receivable') {
+      if (entryType === 'receivable' && isInstallment) {
+        const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
+        for (let i = 0; i < parsedInstallments; i++) {
+          const targetDate = new Date(baseDate);
+          targetDate.setMonth(baseDate.getMonth() + i);
+
+          const formattedDate = formatLocalDate(targetDate);
+          const id = `rec_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
+          const desc = `${description.trim()} (${String(i + 1).padStart(2, '0')}/${String(parsedInstallments).padStart(2, '0')})`;
+
+          generatedExpenses.push([
+            id,
+            formattedDate,
+            desc,
+            installmentValue,
+            selectedTag
+          ]);
+        }
+      } else if (entryType === 'receivable') {
         const id = `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         generatedExpenses.push([
           id,
           date,
-          description,
+          description.trim(),
           parsedValue,
           selectedTag
         ]);
@@ -225,7 +243,9 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       // Feedback de Sucesso
       setToastMessage(
         entryType === 'receivable'
-          ? 'Recebimento cadastrado com sucesso!'
+          ? isInstallment
+            ? `${parsedInstallments} parcelas de recebimento gravadas!`
+            : 'Recebimento cadastrado com sucesso!'
           : applyCredit
             ? 'Crédito / Cashback lançado na fatura!'
             : isInstallment
@@ -537,17 +557,17 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           )}
 
           {/* Toggles (Compartilhado & Parcelado) */}
-          {entryType === 'expense' && (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '12px',
-              backgroundColor: 'var(--bg-secondary)',
-              padding: '14px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-glass)'
-            }}>
-              {/* Compartilhado */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: entryType === 'expense' ? '1fr 1fr' : '1fr',
+            gap: '12px',
+            backgroundColor: 'var(--bg-secondary)',
+            padding: '14px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-glass)'
+          }}>
+            {/* Compartilhado (somente para despesas) */}
+            {entryType === 'expense' && (
               <label style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -573,35 +593,35 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                   Compartilhado
                 </span>
               </label>
+            )}
 
-              {/* Parcelado */}
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                cursor: 'pointer',
-                fontSize: '0.9rem',
-                fontWeight: '500'
-              }}>
-                <input
-                  type="checkbox"
-                  checked={isInstallment}
-                  onChange={(e) => setIsInstallment(e.target.checked)}
-                  disabled={submitting}
-                  style={{
-                    width: '16px',
-                    height: '16px',
-                    accentColor: 'var(--color-primary)',
-                    cursor: 'pointer'
-                  }}
-                />
-                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <RefreshCw size={14} style={{ color: 'var(--text-muted)' }} />
-                  Parcelado
-                </span>
-              </label>
-            </div>
-          )}
+            {/* Parcelado (despesa e recebimento) */}
+            <label style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              cursor: 'pointer',
+              fontSize: '0.9rem',
+              fontWeight: '500'
+            }}>
+              <input
+                type="checkbox"
+                checked={isInstallment}
+                onChange={(e) => setIsInstallment(e.target.checked)}
+                disabled={submitting || (entryType === 'expense' && isCardCredit)}
+                style={{
+                  width: '16px',
+                  height: '16px',
+                  accentColor: 'var(--color-primary)',
+                  cursor: 'pointer'
+                }}
+              />
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <RefreshCw size={14} style={{ color: 'var(--text-muted)' }} />
+                {entryType === 'receivable' ? 'Recebimento Parcelado' : 'Parcelado'}
+              </span>
+            </label>
+          </div>
 
           {/* Divisão da Despesa Compartilhada */}
           {entryType === 'expense' && isShared && (() => {
@@ -652,7 +672,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           })()}
 
           {/* Campos Adicionais de Parcelamento */}
-          {entryType === 'expense' && isInstallment && (
+          {isInstallment && !(entryType === 'expense' && isCardCredit) && (
             <div style={{
               display: 'flex',
               flexDirection: 'column',
