@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { getInvestmentsData, addExpenses } from '../services/api';
-import type { InvestmentMovement } from '../services/api';
+import {
+  getInvestmentsData,
+  getReserveSettings,
+  saveReserveSettings,
+  addExpenses
+} from '../services/api';
+import type { InvestmentMovement, ReserveSettings } from '../services/api';
 import { LoadingState } from './LoadingState';
 import {
   PiggyBank,
@@ -11,7 +16,10 @@ import {
   Minus,
   Sparkles,
   CheckCircle2,
-  X
+  X,
+  SlidersHorizontal,
+  Target,
+  ShieldCheck
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -27,14 +35,11 @@ interface InvestmentsPanelProps {
   currentUser: 'Wesley' | 'Luana';
 }
 
-const INITIAL_BALANCE_KEY = 'finance_investments_initial_balance_v1';
-
 const formatBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
 /**
  * Calcula juros compostos com aportes mensais regulares.
- * Retorna o total acumulado, total aportado e total de rendimentos após `months` meses.
  */
 function simulateCompound(
   startingBalance: number,
@@ -59,6 +64,7 @@ function simulateCompound(
 }
 
 export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser }) => {
+  const [subTab, setSubTab] = useState<'reserve' | 'projection'>('reserve');
   const [loading, setLoading] = useState(true);
   const [movements, setMovements] = useState<InvestmentMovement[]>([]);
   const [totalAportes, setTotalAportes] = useState(0);
@@ -67,13 +73,19 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
   const [monthlyAverageRealized, setMonthlyAverageRealized] = useState(0);
   const [recurringMonthlyTarget, setRecurringMonthlyTarget] = useState(0);
 
-  // Saldo inicial opcional (o que o casal já tinha guardado antes de 2027)
-  const [initialBalance, setInitialBalance] = useState<number>(() => {
-    const saved = localStorage.getItem(INITIAL_BALANCE_KEY);
-    return saved ? parseFloat(saved) || 0 : 0;
+  // Configurações da Reserva (sincronizadas com Supabase + fallback local)
+  const [reserveSettings, setReserveSettings] = useState<ReserveSettings>({
+    id: 'default',
+    name: 'Reserva de Emergência',
+    initial_balance: 0,
+    target_goal: 0,
+    annual_yield: 10
   });
-  const [editingInitial, setEditingInitial] = useState(false);
-  const [initialInput, setInitialInput] = useState('');
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [cfgName, setCfgName] = useState('');
+  const [cfgInitial, setCfgInitial] = useState('');
+  const [cfgGoal, setCfgGoal] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
 
   // Parâmetros da projeção
   const [horizonYears, setHorizonYears] = useState<1 | 5 | 10>(5);
@@ -94,13 +106,18 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getInvestmentsData();
-      setMovements(res.movements);
-      setTotalAportes(res.totalAportes);
-      setTotalResgates(res.totalResgates);
-      setNetAccumulated(res.netAccumulated);
-      setMonthlyAverageRealized(res.monthlyAverageRealized);
-      setRecurringMonthlyTarget(res.recurringMonthlyTarget);
+      const [invRes, cfgRes] = await Promise.all([
+        getInvestmentsData(),
+        getReserveSettings()
+      ]);
+      setMovements(invRes.movements);
+      setTotalAportes(invRes.totalAportes);
+      setTotalResgates(invRes.totalResgates);
+      setNetAccumulated(invRes.netAccumulated);
+      setMonthlyAverageRealized(invRes.monthlyAverageRealized);
+      setRecurringMonthlyTarget(invRes.recurringMonthlyTarget);
+      setReserveSettings(cfgRes.settings);
+      setAnnualRate(cfgRes.settings.annual_yield);
     } finally {
       setLoading(false);
     }
@@ -118,31 +135,38 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
     };
   }, [fetchData]);
 
-  const currentTotalInvested = Math.max(0, initialBalance + netAccumulated);
+  const currentTotalReserve = Math.max(0, reserveSettings.initial_balance + netAccumulated);
   const baseMonthlyRate = monthlyAverageRealized > 0
     ? monthlyAverageRealized
     : (recurringMonthlyTarget > 0 ? recurringMonthlyTarget : 2000);
   const effectiveMonthly = customMonthly !== null ? customMonthly : baseMonthlyRate;
 
+  const goalProgressPct = reserveSettings.target_goal > 0
+    ? Math.min(100, (currentTotalReserve / reserveSettings.target_goal) * 100)
+    : 0;
+  const remainingToGoal = Math.max(0, reserveSettings.target_goal - currentTotalReserve);
+  const monthsToGoal = remainingToGoal > 0 && effectiveMonthly > 0
+    ? Math.ceil(remainingToGoal / effectiveMonthly)
+    : 0;
+
   const proj1y = useMemo(
-    () => simulateCompound(currentTotalInvested, effectiveMonthly, annualRate, 12),
-    [currentTotalInvested, effectiveMonthly, annualRate]
+    () => simulateCompound(currentTotalReserve, effectiveMonthly, annualRate, 12),
+    [currentTotalReserve, effectiveMonthly, annualRate]
   );
   const proj5y = useMemo(
-    () => simulateCompound(currentTotalInvested, effectiveMonthly, annualRate, 60),
-    [currentTotalInvested, effectiveMonthly, annualRate]
+    () => simulateCompound(currentTotalReserve, effectiveMonthly, annualRate, 60),
+    [currentTotalReserve, effectiveMonthly, annualRate]
   );
   const proj10y = useMemo(
-    () => simulateCompound(currentTotalInvested, effectiveMonthly, annualRate, 120),
-    [currentTotalInvested, effectiveMonthly, annualRate]
+    () => simulateCompound(currentTotalReserve, effectiveMonthly, annualRate, 120),
+    [currentTotalReserve, effectiveMonthly, annualRate]
   );
 
-  // Série para o gráfico
   const chartData = useMemo(() => {
     const points: { label: string; total: number; aportado: number }[] = [];
     if (horizonYears === 1) {
       for (let m = 0; m <= 12; m++) {
-        const sim = simulateCompound(currentTotalInvested, effectiveMonthly, annualRate, m);
+        const sim = simulateCompound(currentTotalReserve, effectiveMonthly, annualRate, m);
         points.push({
           label: m === 0 ? 'Hoje' : `Mês ${m}`,
           total: parseFloat(sim.total.toFixed(2)),
@@ -151,7 +175,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
       }
     } else {
       for (let y = 0; y <= horizonYears; y++) {
-        const sim = simulateCompound(currentTotalInvested, effectiveMonthly, annualRate, y * 12);
+        const sim = simulateCompound(currentTotalReserve, effectiveMonthly, annualRate, y * 12);
         points.push({
           label: y === 0 ? 'Hoje' : `${y} ano${y > 1 ? 's' : ''}`,
           total: parseFloat(sim.total.toFixed(2)),
@@ -160,15 +184,32 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
       }
     }
     return points;
-  }, [currentTotalInvested, effectiveMonthly, annualRate, horizonYears]);
+  }, [currentTotalReserve, effectiveMonthly, annualRate, horizonYears]);
 
-  const handleSaveInitialBalance = () => {
-    const num = Math.max(0, parseFloat(initialInput) || 0);
-    setInitialBalance(num);
-    localStorage.setItem(INITIAL_BALANCE_KEY, String(num));
-    setEditingInitial(false);
-    setToast('Saldo inicial atualizado!');
-    setTimeout(() => setToast(''), 2500);
+  const openSettingsModal = () => {
+    setCfgName(reserveSettings.name);
+    setCfgInitial(reserveSettings.initial_balance > 0 ? String(reserveSettings.initial_balance) : '');
+    setCfgGoal(reserveSettings.target_goal > 0 ? String(reserveSettings.target_goal) : '');
+    setSettingsModalOpen(true);
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const res = await saveReserveSettings({
+        name: cfgName.trim() || 'Reserva de Emergência',
+        initial_balance: Math.max(0, parseFloat(cfgInitial) || 0),
+        target_goal: Math.max(0, parseFloat(cfgGoal) || 0),
+        annual_yield: annualRate
+      });
+      setReserveSettings(res.settings);
+      setSettingsModalOpen(false);
+      setToast(res.syncedToCloud ? 'Reserva salva na nuvem!' : 'Reserva atualizada!');
+      setTimeout(() => setToast(''), 2600);
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   const handleSaveMovement = async (e: React.FormEvent) => {
@@ -187,24 +228,24 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
         await addExpenses('', '', `Despesas [${currentUser}]`, [[
           id,
           movDate,
-          movDesc.trim() || 'Aporte em Investimentos',
+          movDesc.trim() || 'Aporte na Reserva',
           valNum,
           'Investimentos',
           false,
           '',
           'Pix'
         ]]);
-        setToast('Aporte registrado com sucesso!');
+        setToast('Valor guardado na Reserva!');
       } else {
         const id = `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         await addExpenses('', '', `Recebimentos [${currentUser}]`, [[
           id,
           movDate,
-          movDesc.trim() || 'Resgate de Investimento',
+          movDesc.trim() || 'Resgate da Reserva',
           valNum,
           'Resgate Investimento'
         ]]);
-        setToast('Resgate registrado e abatido do acumulado!');
+        setToast('Resgate registrado e abatido da Reserva!');
       }
       setMovementModal(null);
       setMovDesc('');
@@ -218,8 +259,8 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
     }
   };
 
-  if (loading && movements.length === 0) {
-    return <LoadingState message="Calculando patrimônio e projeções..." />;
+  if (loading && movements.length === 0 && reserveSettings.initial_balance === 0) {
+    return <LoadingState message="Carregando reserva e projeções..." />;
   }
 
   return (
@@ -248,323 +289,629 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
         </div>
       )}
 
-      {/* Hero: Patrimônio Acumulado */}
-      <section className="glass-card" style={{ padding: '22px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-primary)' }}>
-              <PiggyBank size={16} /> Patrimônio Investido Acumulado
-            </div>
-            <div style={{ fontSize: '2.1rem', fontWeight: 800, color: 'var(--text-title)', fontFamily: 'var(--font-title)', marginTop: '4px' }}>
-              {formatBRL(currentTotalInvested)}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-              <span>Aportes: <strong style={{ color: 'var(--color-primary)' }}>+{formatBRL(totalAportes)}</strong></span>
-              <span>·</span>
-              <span>Resgates: <strong style={{ color: 'var(--color-danger)' }}>-{formatBRL(totalResgates)}</strong></span>
-              <span>·</span>
-              {editingInitial ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="form-control"
-                    value={initialInput}
-                    onChange={(e) => setInitialInput(e.target.value)}
-                    placeholder="Saldo anterior"
-                    style={{ width: '120px', padding: '4px 8px', fontSize: '0.8rem' }}
-                  />
-                  <button type="button" className="btn btn-primary" onClick={handleSaveInitialBalance} style={{ width: 'auto', padding: '4px 10px', fontSize: '0.78rem' }}>
-                    OK
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInitialInput(String(initialBalance));
-                    setEditingInitial(true);
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--color-primary)',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textDecoration: 'underline'
-                  }}
-                >
-                  Saldo anterior: {formatBRL(initialBalance)} (editar)
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setMovementModal('aporte');
-                setMovDesc('Guardar');
-                setMovVal('');
-              }}
-              style={{ width: 'auto', padding: '9px 14px', fontSize: '0.84rem' }}
-            >
-              <Plus size={16} /> Novo Aporte
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                setMovementModal('resgate');
-                setMovDesc('Resgate Investimento');
-                setMovVal('');
-              }}
-              style={{ width: 'auto', padding: '9px 14px', fontSize: '0.84rem', color: 'var(--color-danger)' }}
-            >
-              <Minus size={16} /> Registrar Resgate
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Projeção 1, 5 e 10 Anos */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px' }}>
-        {[
-          { years: 1 as const, label: 'Em 1 ano (Próx. ano)', data: proj1y },
-          { years: 5 as const, label: 'Em 5 anos', data: proj5y },
-          { years: 10 as const, label: 'Em 10 anos', data: proj10y }
-        ].map((item) => {
-          const isSelected = horizonYears === item.years;
-          return (
-            <button
-              key={item.years}
-              type="button"
-              onClick={() => setHorizonYears(item.years)}
-              className="glass-card"
-              style={{
-                padding: '18px',
-                textAlign: 'left',
-                cursor: 'pointer',
-                borderColor: isSelected ? 'var(--color-primary)' : 'var(--border-glass)',
-                background: isSelected ? 'var(--color-primary-soft)' : 'var(--bg-glass-card)'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: isSelected ? 'var(--color-primary)' : 'var(--text-muted)' }}>
-                  {item.label}
-                </span>
-                <Sparkles size={15} style={{ color: 'var(--color-primary)' }} />
-              </div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '6px' }}>
-                {formatBRL(item.data.total)}
-              </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Aportado: {formatBRL(item.data.contributed)}
-                {item.data.earnings > 0 && (
-                  <> · <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>+{formatBRL(item.data.earnings)} juros</span></>
-                )}
-              </div>
-            </button>
-          );
-        })}
+      {/* Seletor de visualização: Minha Reserva | Projeção 1/5/10 anos */}
+      <div style={{
+        display: 'flex',
+        backgroundColor: 'var(--bg-tertiary)',
+        borderRadius: '14px',
+        padding: '4px',
+        border: '1px solid var(--border-glass)'
+      }}>
+        <button
+          type="button"
+          onClick={() => setSubTab('reserve')}
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '7px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            border: 'none',
+            backgroundColor: subTab === 'reserve' ? 'var(--color-primary)' : 'transparent',
+            color: subTab === 'reserve' ? 'var(--text-on-primary)' : 'var(--text-muted)',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <ShieldCheck size={16} />
+          Minha Reserva
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('projection')}
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '7px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            border: 'none',
+            backgroundColor: subTab === 'projection' ? 'var(--color-primary)' : 'transparent',
+            color: subTab === 'projection' ? 'var(--text-on-primary)' : 'var(--text-muted)',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <TrendingUp size={16} />
+          Projeção 1/5/10 anos
+        </button>
       </div>
 
-      {/* Controles da Simulação + Gráfico */}
-      <section className="glass-card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+      {/* Hero Card — Saldo Atual da Reserva */}
+      <div className="glass-card" style={{
+        background: 'linear-gradient(155deg, var(--bg-secondary) 0%, var(--color-primary-soft) 100%)',
+        borderColor: 'var(--border-glass)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px'
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
           <div>
-            <h3 style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <TrendingUp size={18} style={{ color: 'var(--color-primary)' }} />
-              Perspectiva Patrimonial ({horizonYears} {horizonYears === 1 ? 'ano' : 'anos'})
-            </h3>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {monthlyAverageRealized > 0
-                ? `Baseado na sua média real de ${formatBRL(monthlyAverageRealized)}/mês`
-                : `Baseado na sua meta recorrente de ${formatBRL(baseMonthlyRate)}/mês`}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {[0, 8, 10, 12].map((rate) => (
-              <button
-                key={rate}
-                type="button"
-                onClick={() => setAnnualRate(rate)}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '999px',
-                  border: `1px solid ${annualRate === rate ? 'var(--color-primary)' : 'var(--border-glass)'}`,
-                  background: annualRate === rate ? 'var(--color-primary-soft)' : 'var(--bg-primary)',
-                  color: annualRate === rate ? 'var(--color-primary)' : 'var(--text-muted)',
-                  fontSize: '0.76rem',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                {rate === 0 ? 'Sem juros' : `${rate}% a.a.`}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Slider para simular aporte mensal */}
-        <div style={{
-          padding: '12px 14px',
-          borderRadius: '12px',
-          background: 'var(--bg-primary)',
-          border: '1px solid var(--border-glass)',
-          marginBottom: '18px'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', marginBottom: '6px' }}>
-            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>Aporte mensal simulado</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <strong style={{ color: 'var(--color-primary)', fontSize: '0.95rem' }}>{formatBRL(effectiveMonthly)}/mês</strong>
-              {customMonthly !== null && (
-                <button
-                  type="button"
-                  onClick={() => setCustomMonthly(null)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: '0.74rem', cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  usar média
-                </button>
-              )}
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.07em',
+              color: 'var(--color-primary)',
+              marginBottom: '6px'
+            }}>
+              <PiggyBank size={15} />
+              {reserveSettings.name}
+            </div>
+            <div style={{
+              fontSize: 'clamp(1.85rem, 5vw, 2.5rem)',
+              fontWeight: 800,
+              letterSpacing: '-0.03em',
+              color: 'var(--text-title)',
+              lineHeight: 1.05,
+              fontVariantNumeric: 'tabular-nums'
+            }}>
+              {formatBRL(currentTotalReserve)}
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+              Saldo anterior {formatBRL(reserveSettings.initial_balance)} · +{formatBRL(totalAportes)} guardados · -{formatBRL(totalResgates)} resgates
             </div>
           </div>
-          <input
-            type="range"
-            min="200"
-            max="10000"
-            step="100"
-            value={Math.min(10000, Math.max(200, Math.round(effectiveMonthly)))}
-            onChange={(e) => setCustomMonthly(Number(e.target.value))}
-            style={{ width: '100%', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
-          />
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={openSettingsModal}
+            style={{ padding: '8px 14px', fontSize: '0.82rem', borderRadius: '10px' }}
+          >
+            <SlidersHorizontal size={14} />
+            Configurar saldo e meta
+          </button>
         </div>
 
-        {/* Gráfico */}
-        <div style={{ width: '100%', height: '240px' }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="invTotalGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-glass)" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-              <YAxis
-                tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)}
-                tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
-                axisLine={false}
-                tickLine={false}
-                width={44}
-              />
-              <Tooltip
-                formatter={(val: unknown, name: unknown) => [
-                  formatBRL(Number(val) || 0),
-                  name === 'total' ? 'Com rendimentos' : 'Total aportado'
-                ]}
-                contentStyle={{
-                  backgroundColor: 'var(--bg-secondary)',
-                  borderColor: 'var(--border-glass)',
-                  color: 'var(--text-title)',
-                  borderRadius: '10px',
-                  fontSize: '0.84rem'
-                }}
-              />
-              <Area type="monotone" dataKey="total" stroke="#10B981" strokeWidth={2.5} fill="url(#invTotalGrad)" />
-              <Area type="monotone" dataKey="aportado" stroke="#64748B" strokeWidth={1.5} strokeDasharray="4 4" fill="transparent" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
+        {/* Alerta amigável se ainda não informou o saldo que já possui */}
+        {reserveSettings.initial_balance === 0 && (
+          <button
+            type="button"
+            onClick={openSettingsModal}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '12px 14px',
+              borderRadius: '12px',
+              border: '1px dashed var(--color-primary)',
+              backgroundColor: 'var(--bg-secondary)',
+              color: 'var(--text-main)',
+              textAlign: 'left',
+              cursor: 'pointer'
+            }}
+          >
+            <span style={{ fontSize: '0.83rem' }}>
+              Já tem um saldo guardado na reserva? <strong style={{ color: 'var(--color-primary)' }}>Toque aqui para informar o valor atual</strong> e continuar acumulando.
+            </span>
+            <Plus size={16} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+          </button>
+        )}
 
-      {/* Histórico de Aportes e Resgates */}
-      <section className="glass-card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-          <h3 style={{ fontSize: '1rem', margin: 0 }}>Histórico de Aportes e Resgates</h3>
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-            {movements.length} movimentaç{movements.length === 1 ? 'ão' : 'ões'}
-          </span>
-        </div>
+        {/* Barra de Progresso da Meta da Reserva */}
+        {reserveSettings.target_goal > 0 && (
+          <div style={{
+            padding: '12px 14px',
+            borderRadius: '12px',
+            backgroundColor: 'var(--bg-secondary)',
+            border: '1px solid var(--border-glass)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--text-title)' }}>
+                <Target size={14} style={{ color: 'var(--color-primary)' }} />
+                Meta: {formatBRL(reserveSettings.target_goal)}
+              </span>
+              <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
+                {goalProgressPct.toFixed(1)}% atingido
+              </span>
+            </div>
+            <div style={{
+              height: '8px',
+              borderRadius: '999px',
+              backgroundColor: 'var(--bg-tertiary)',
+              overflow: 'hidden'
+            }}>
+              <div style={{
+                height: '100%',
+                width: `${goalProgressPct}%`,
+                borderRadius: '999px',
+                backgroundColor: 'var(--color-primary)',
+                transition: 'width 0.3s ease'
+              }} />
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+              {remainingToGoal === 0
+                ? 'Meta da reserva atingida! Vocês já bateram o objetivo.'
+                : `Faltam ${formatBRL(remainingToGoal)}${monthsToGoal > 0 ? ` (~${monthsToGoal} ${monthsToGoal === 1 ? 'mês' : 'meses'} mantendo ${formatBRL(effectiveMonthly)}/mês)` : ''}`}
+            </div>
+          </div>
+        )}
 
-        {movements.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', textAlign: 'center', padding: '22px 0' }}>
-            Nenhum aporte ou resgate lançado ainda. Use <strong>Novo Aporte</strong> ou lance despesas com a categoria <strong>Investimentos</strong>.
-          </p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {movements.map((m) => {
-              const dt = m.date ? m.date.split('-').reverse().join('/') : '--/--';
-              const isAporte = m.kind === 'aporte';
+        {/* Botões de Ação Rápida */}
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setMovDesc('Aporte na Reserva');
+              setMovVal('');
+              setMovementModal('aporte');
+            }}
+            style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px' }}
+          >
+            <Plus size={16} />
+            Guardar na Reserva
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setMovDesc('Resgate da Reserva');
+              setMovVal('');
+              setMovementModal('resgate');
+            }}
+            style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px', color: 'var(--color-danger)' }}
+          >
+            <Minus size={16} />
+            Registrar Resgate
+          </button>
+        </div>
+      </div>
+
+      {/* ABA 1: MINHA RESERVA */}
+      {subTab === 'reserve' && (
+        <>
+          {/* Mini KPIs */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: '12px'
+          }}>
+            <div className="glass-card" style={{ padding: '14px 16px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                Saldo inicial
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                {formatBRL(reserveSettings.initial_balance)}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '14px 16px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                Total guardado
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--color-primary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                + {formatBRL(totalAportes)}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '14px 16px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                Média mensal atual
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                {formatBRL(baseMonthlyRate)}/mês
+              </div>
+            </div>
+          </div>
+
+          {/* Histórico de Aportes e Resgates da Reserva */}
+          <div className="glass-card" style={{ padding: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                Extrato da Reserva
+              </h3>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {movements.length} {movements.length === 1 ? 'movimentação' : 'movimentações'}
+              </span>
+            </div>
+
+            {movements.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                Nenhum depósito ou resgate registrado ainda. Use <strong>Guardar na Reserva</strong> acima ou confirme sua conta recorrente <em>Guardar</em>.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {movements.map((m) => {
+                  const isAporte = m.kind === 'aporte';
+                  const parts = m.date.split('-');
+                  const brDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : m.date;
+                  return (
+                    <div
+                      key={m.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '11px 12px',
+                        borderRadius: '12px',
+                        backgroundColor: 'var(--bg-primary)',
+                        border: '1px solid var(--border-glass)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <div style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '10px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          backgroundColor: isAporte ? 'var(--color-primary-soft)' : 'var(--color-danger-glow)',
+                          color: isAporte ? 'var(--color-primary)' : 'var(--color-danger)'
+                        }}>
+                          {isAporte ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{
+                            fontWeight: 600,
+                            fontSize: '0.9rem',
+                            color: 'var(--text-title)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}>
+                            {m.description}
+                          </div>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                            {brDate} · {m.owner} · {isAporte ? 'Depósito' : 'Resgate'}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{
+                        fontWeight: 800,
+                        fontSize: '0.95rem',
+                        color: isAporte ? 'var(--color-primary)' : 'var(--color-danger)',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums'
+                      }}>
+                        {isAporte ? '+' : '-'} {formatBRL(m.value)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ABA 2: PROJEÇÃO 1 / 5 / 10 ANOS */}
+      {subTab === 'projection' && (
+        <>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+            gap: '12px'
+          }}>
+            {([
+              { years: 1 as const, label: 'Próximo ano (1 ano)', data: proj1y },
+              { years: 5 as const, label: 'Em 5 anos', data: proj5y },
+              { years: 10 as const, label: 'Em 10 anos', data: proj10y }
+            ]).map((item) => {
+              const active = horizonYears === item.years;
               return (
-                <div
-                  key={m.id}
+                <button
+                  key={item.years}
+                  type="button"
+                  onClick={() => setHorizonYears(item.years)}
+                  className="glass-card"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '10px 12px',
-                    borderRadius: '12px',
-                    background: 'var(--bg-primary)',
-                    border: '1px solid var(--border-glass)'
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    padding: '16px 18px',
+                    borderColor: active ? 'var(--color-primary)' : 'var(--border-glass)',
+                    background: active ? 'var(--color-primary-soft)' : 'var(--bg-secondary)',
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '10px',
-                      background: isAporte ? 'var(--color-primary-soft)' : 'var(--color-danger-glow)',
-                      color: isAporte ? 'var(--color-primary)' : 'var(--color-danger)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0
-                    }}>
-                      {isAporte ? <ArrowUpRight size={16} /> : <ArrowDownLeft size={16} />}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
-                        {m.description}
-                      </div>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                        {dt} · {isAporte ? 'Aporte' : 'Resgate'} · {m.owner}
-                      </div>
-                    </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: active ? 'var(--color-primary)' : 'var(--text-muted)' }}>
+                      {item.label}
+                    </span>
+                    <TrendingUp size={15} style={{ color: active ? 'var(--color-primary)' : 'var(--text-muted)' }} />
                   </div>
-                  <strong style={{
-                    color: isAporte ? 'var(--color-primary)' : 'var(--color-danger)',
-                    fontSize: '0.92rem',
-                    whiteSpace: 'nowrap'
-                  }}>
-                    {isAporte ? '+' : '-'} {formatBRL(m.value)}
-                  </strong>
-                </div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-title)', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatBRL(item.data.total)}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                    Aportado: {formatBRL(item.data.contributed)}
+                    {item.data.earnings > 0 && (
+                      <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                        {' '}· +{formatBRL(item.data.earnings)} rend.
+                      </span>
+                    )}
+                  </div>
+                </button>
               );
             })}
           </div>
-        )}
-      </section>
 
-      {/* Modal: Novo Aporte ou Resgate */}
+          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-title)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <Sparkles size={17} style={{ color: 'var(--color-primary)' }} />
+                  Evolução projetada ({horizonYears === 1 ? '12 meses' : `${horizonYears} anos`})
+                </h3>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Partindo dos {formatBRL(currentTotalReserve)} da reserva + {formatBRL(effectiveMonthly)}/mês
+                  {customMonthly === null && (
+                    monthlyAverageRealized > 0
+                      ? ' (média mensal realizada)'
+                      : recurringMonthlyTarget > 0
+                        ? ' (meta recorrente "Guardar")'
+                        : ' (simulação inicial)'
+                  )}
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[0, 8, 10, 12].map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setAnnualRate(rate)}
+                    style={{
+                      padding: '6px 11px',
+                      borderRadius: '999px',
+                      border: `1px solid ${annualRate === rate ? 'var(--color-primary)' : 'var(--border-glass)'}`,
+                      background: annualRate === rate ? 'var(--color-primary-soft)' : 'var(--bg-tertiary)',
+                      color: annualRate === rate ? 'var(--color-primary)' : 'var(--text-muted)',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {rate === 0 ? 'Sem juros' : `${rate}% a.a.`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{
+              backgroundColor: 'var(--bg-primary)',
+              border: '1px solid var(--border-glass)',
+              borderRadius: '12px',
+              padding: '12px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Aporte mensal simulado</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <strong style={{ color: 'var(--color-primary)', fontSize: '0.95rem' }}>{formatBRL(effectiveMonthly)}/mês</strong>
+                  {customMonthly !== null && (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setCustomMonthly(null)}
+                      style={{ padding: '2px 8px', fontSize: '0.74rem', borderRadius: '6px', cursor: 'pointer' }}
+                    >
+                      Usar média atual
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                type="range"
+                min="200"
+                max={Math.max(10000, Math.ceil(baseMonthlyRate * 3 / 500) * 500)}
+                step="100"
+                value={effectiveMonthly}
+                onChange={(e) => setCustomMonthly(Number(e.target.value))}
+                style={{ width: '100%', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
+              />
+            </div>
+
+            <div style={{ width: '100%', height: '260px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="invTotalGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-glass)" vertical={false} />
+                  <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis
+                    stroke="var(--text-muted)"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)}
+                  />
+                  <Tooltip
+                    formatter={(val: unknown, name: unknown) => [
+                      formatBRL(Number(val) || 0),
+                      name === 'total' ? 'Total com rendimento' : 'Total aportado'
+                    ]}
+                    contentStyle={{
+                      backgroundColor: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-glass)',
+                      borderRadius: '10px',
+                      fontSize: '0.84rem'
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    stroke="#10B981"
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill="url(#invTotalGrad)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="aportado"
+                    stroke="#64748B"
+                    strokeWidth={1.8}
+                    strokeDasharray="4 4"
+                    fill="transparent"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Modal Configurar Saldo Inicial e Meta da Reserva */}
+      {settingsModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setSettingsModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1500,
+            padding: '16px'
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '440px', padding: '24px' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                Configurar Reserva
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setSettingsModalOpen(false)}
+                style={{ width: '32px', height: '32px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div className="form-group">
+                <label className="form-label" htmlFor="cfg-name">Nome / Onde está guardado</label>
+                <input
+                  id="cfg-name"
+                  type="text"
+                  className="form-control"
+                  value={cfgName}
+                  onChange={(e) => setCfgName(e.target.value)}
+                  placeholder="Ex: Reserva de Emergência · Caixinha"
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="cfg-initial">Saldo que já temos guardado (R$)</label>
+                <input
+                  id="cfg-initial"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  className="form-control"
+                  value={cfgInitial}
+                  onChange={(e) => setCfgInitial(e.target.value)}
+                  placeholder="0,00"
+                />
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Novos aportes e resgates serão somados ou descontados automaticamente deste saldo.
+                </span>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="cfg-goal">Meta da Reserva (R$) — opcional</label>
+                <input
+                  id="cfg-goal"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  className="form-control"
+                  value={cfgGoal}
+                  onChange={(e) => setCfgGoal(e.target.value)}
+                  placeholder="Ex: 50000"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={savingSettings}
+                style={{ width: '100%', padding: '12px', borderRadius: '12px', marginTop: '4px' }}
+              >
+                {savingSettings ? 'Salvando...' : 'Salvar configurações'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Aporte / Resgate Rápido */}
       {movementModal && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) setMovementModal(null);
+          onClick={() => setMovementModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1500,
+            padding: '16px'
           }}
         >
-          <div className="modal-sheet" style={{ padding: '24px', maxWidth: '440px' }}>
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '420px', padding: '24px' }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '1.1rem', margin: 0 }}>
-                {movementModal === 'aporte' ? 'Novo Aporte em Investimentos' : 'Registrar Resgate de Investimento'}
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                {movementModal === 'aporte' ? 'Guardar na Reserva' : 'Resgatar da Reserva'}
               </h3>
               <button
                 type="button"
@@ -577,22 +924,24 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
             </div>
 
             <form onSubmit={handleSaveMovement} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Descrição</label>
+              <div className="form-group">
+                <label className="form-label" htmlFor="inv-desc">Descrição</label>
                 <input
+                  id="inv-desc"
                   type="text"
                   className="form-control"
                   value={movDesc}
                   onChange={(e) => setMovDesc(e.target.value)}
-                  placeholder={movementModal === 'aporte' ? 'Ex: CDB, Tesouro Selic, Reserva' : 'Ex: Resgate para viagem'}
-                  required
+                  placeholder={movementModal === 'aporte' ? 'Ex: Aporte mensal, Caixinha CDI' : 'Ex: Resgate para viagem/imprevisto'}
                 />
               </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Valor (R$)</label>
+              <div className="form-group">
+                <label className="form-label" htmlFor="inv-val">Valor (R$)</label>
                 <input
+                  id="inv-val"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0.01"
                   className="form-control"
@@ -600,13 +949,13 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
                   onChange={(e) => setMovVal(e.target.value)}
                   placeholder="0,00"
                   required
-                  autoFocus
                 />
               </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Data</label>
+              <div className="form-group">
+                <label className="form-label" htmlFor="inv-date">Data</label>
                 <input
+                  id="inv-date"
                   type="date"
                   className="form-control"
                   value={movDate}
@@ -615,25 +964,24 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
                 />
               </div>
 
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                {movementModal === 'aporte'
-                  ? 'Será salvo como lançamento na categoria Investimentos e somado ao seu patrimônio acumulado.'
-                  : 'Será salvo como recebimento (Resgate Investimento) e abatido do patrimônio acumulado.'}
-              </p>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setMovementModal(null)} style={{ width: 'auto' }}>
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className={movementModal === 'aporte' ? 'btn btn-primary' : 'btn btn-danger'}
-                  disabled={submitting}
-                  style={{ width: 'auto' }}
-                >
-                  {submitting ? 'Salvando...' : movementModal === 'aporte' ? 'Confirmar Aporte' : 'Confirmar Resgate'}
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={submitting}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  marginTop: '4px',
+                  backgroundColor: movementModal === 'resgate' ? 'var(--color-danger)' : undefined
+                }}
+              >
+                {submitting
+                  ? 'Salvando...'
+                  : movementModal === 'aporte'
+                    ? 'Confirmar depósito'
+                    : 'Confirmar resgate'}
+              </button>
             </form>
           </div>
         </div>

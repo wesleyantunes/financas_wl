@@ -56,7 +56,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   recurring: 'Contas',
   cards: 'Carteira',
   history: 'Extrato',
-  investments: 'Investimentos',
+  investments: 'Reserva',
   categories: 'Categorias',
   forecast: 'Previsão',
   comparison: 'Comparar',
@@ -297,7 +297,7 @@ function App() {
   ];
 
   const extraNav: { id: AppTab; label: string; desc: string; icon: React.ReactNode }[] = [
-    { id: 'investments', label: 'Investimentos', desc: 'Acumulado e 1/5/10 anos', icon: <PiggyBank size={18} /> },
+    { id: 'investments', label: 'Reserva', desc: 'Saldo, meta e projeção 1/5/10 anos', icon: <PiggyBank size={18} /> },
     { id: 'categories', label: 'Categorias', desc: 'Cadastrar e inativar tags', icon: <Tags size={18} /> },
     { id: 'forecast', label: 'Previsão', desc: 'Saldo projetado 30/60/90d', icon: <TrendingUp size={18} /> },
     { id: 'comparison', label: 'Comparar', desc: 'Evolução entre meses', icon: <BarChart2 size={18} /> },

@@ -1330,6 +1330,151 @@ export function buildPaymentMethodOptions(cards: CreditCardItem[]): string[] {
   return methods;
 }
 
+export interface ReserveSettings {
+  id: string;
+  name: string;
+  initial_balance: number;
+  target_goal: number;
+  annual_yield: number;
+}
+
+const RESERVE_SETTINGS_LOCAL_KEY = 'finance_reserve_settings_v1';
+const LEGACY_INITIAL_BALANCE_KEY = 'finance_investments_initial_balance_v1';
+
+const DEFAULT_RESERVE_SETTINGS: ReserveSettings = {
+  id: 'default',
+  name: 'Reserva de Emergência',
+  initial_balance: 0,
+  target_goal: 0,
+  annual_yield: 10
+};
+
+function readLocalReserveSettings(): ReserveSettings {
+  try {
+    const raw = localStorage.getItem(RESERVE_SETTINGS_LOCAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ReserveSettings>;
+      return {
+        id: 'default',
+        name: parsed.name || DEFAULT_RESERVE_SETTINGS.name,
+        initial_balance: Number(parsed.initial_balance) || 0,
+        target_goal: Number(parsed.target_goal) || 0,
+        annual_yield: parsed.annual_yield !== undefined ? Number(parsed.annual_yield) : 10
+      };
+    }
+    const legacy = localStorage.getItem(LEGACY_INITIAL_BALANCE_KEY);
+    if (legacy) {
+      return {
+        ...DEFAULT_RESERVE_SETTINGS,
+        initial_balance: parseFloat(legacy) || 0
+      };
+    }
+  } catch {
+    // ignora erro de leitura local
+  }
+  return { ...DEFAULT_RESERVE_SETTINGS };
+}
+
+function writeLocalReserveSettings(settings: ReserveSettings): void {
+  try {
+    localStorage.setItem(RESERVE_SETTINGS_LOCAL_KEY, JSON.stringify(settings));
+  } catch {
+    // ignora erro de quota
+  }
+}
+
+/**
+ * Busca a configuração da Reserva (saldo inicial já acumulado, meta e rendimento padrão)
+ * no Supabase, com fallback automático para localStorage caso a tabela ainda não exista.
+ */
+export async function getReserveSettings(): Promise<{
+  success: boolean;
+  settings: ReserveSettings;
+  fromFallback: boolean;
+}> {
+  const cacheKey = 'reserve:settings';
+  const cached = getCached<{ success: boolean; settings: ReserveSettings; fromFallback: boolean }>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const { data, error } = await supabase
+      .from('reserve_settings')
+      .select('id, name, initial_balance, target_goal, annual_yield')
+      .eq('id', 'default')
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (data) {
+      const settings: ReserveSettings = {
+        id: 'default',
+        name: String(data.name || DEFAULT_RESERVE_SETTINGS.name),
+        initial_balance: Number(data.initial_balance) || 0,
+        target_goal: Number(data.target_goal) || 0,
+        annual_yield: data.annual_yield !== undefined && data.annual_yield !== null ? Number(data.annual_yield) : 10
+      };
+      writeLocalReserveSettings(settings);
+      const res = { success: true, settings, fromFallback: false };
+      setCached(cacheKey, res);
+      return res;
+    }
+
+    const local = readLocalReserveSettings();
+    const res = { success: true, settings: local, fromFallback: false };
+    setCached(cacheKey, res);
+    return res;
+  } catch (error) {
+    console.warn('Tabela reserve_settings indisponível no Supabase, usando fallback local:', error);
+    return {
+      success: false,
+      settings: readLocalReserveSettings(),
+      fromFallback: true
+    };
+  }
+}
+
+/**
+ * Salva ou atualiza a configuração da Reserva no Supabase (e espelha no localStorage).
+ */
+export async function saveReserveSettings(
+  updates: Partial<Omit<ReserveSettings, 'id'>>
+): Promise<{ success: boolean; settings: ReserveSettings; syncedToCloud: boolean }> {
+  const current = readLocalReserveSettings();
+  const next: ReserveSettings = {
+    id: 'default',
+    name: updates.name !== undefined ? updates.name.trim() || DEFAULT_RESERVE_SETTINGS.name : current.name,
+    initial_balance: updates.initial_balance !== undefined ? Math.max(0, Number(updates.initial_balance) || 0) : current.initial_balance,
+    target_goal: updates.target_goal !== undefined ? Math.max(0, Number(updates.target_goal) || 0) : current.target_goal,
+    annual_yield: updates.annual_yield !== undefined ? Math.max(0, Number(updates.annual_yield) || 0) : current.annual_yield
+  };
+
+  writeLocalReserveSettings(next);
+
+  try {
+    const { error } = await supabase
+      .from('reserve_settings')
+      .upsert(
+        {
+          id: 'default',
+          name: next.name,
+          initial_balance: next.initial_balance,
+          target_goal: next.target_goal,
+          annual_yield: next.annual_yield,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
+
+    if (error) throw error;
+    clearApiCache();
+    return { success: true, settings: next, syncedToCloud: true };
+  } catch (error) {
+    console.warn('Não foi possível sincronizar reserve_settings no Supabase, salvo localmente:', error);
+    clearApiCache();
+    return { success: true, settings: next, syncedToCloud: false };
+  }
+}
+
 export interface InvestmentMovement {
   id: string;
   date: string;
@@ -1370,7 +1515,7 @@ export async function getInvestmentsData(): Promise<{
       supabase
         .from('expenses')
         .select('id, date, description, value, user_owner, tag')
-        .ilike('tag', '%Investimento%')
+        .or('tag.ilike.%Investimento%,tag.ilike.%Reserva%')
         .order('date', { ascending: false }),
       supabase
         .from('incomes')

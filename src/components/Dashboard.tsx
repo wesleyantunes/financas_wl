@@ -497,13 +497,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
             <div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Investimentos
+                Reserva &amp; Investimentos
               </div>
               <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
-                Acumulado e 1/5/10 anos
+                Gerenciar reserva
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Aportes, resgates e projeção
+                Saldo atual, meta e projeção 1/5/10 anos
               </div>
             </div>
           </div>
