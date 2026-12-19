@@ -5,7 +5,7 @@ import {
   saveReserveSettings,
   addExpenses
 } from '../services/api';
-import type { InvestmentMovement, ReserveSettings } from '../services/api';
+import type { InvestmentMovement, ReserveSettings, RecurringReserveRule } from '../services/api';
 import { LoadingState } from './LoadingState';
 import {
   PiggyBank,
@@ -19,7 +19,8 @@ import {
   X,
   SlidersHorizontal,
   Target,
-  ShieldCheck
+  ShieldCheck,
+  CalendarClock
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -33,10 +34,26 @@ import {
 
 interface InvestmentsPanelProps {
   currentUser: 'Wesley' | 'Luana';
+  selectedMonth: string;
 }
 
 const formatBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+const formatMonthLabel = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  const d = new Date(y, m - 1, 1);
+  const name = d.toLocaleDateString('pt-BR', { month: 'long' });
+  return `${name.charAt(0).toUpperCase() + name.slice(1)} ${String(y).slice(-2)}`;
+};
+
+const normalizeText = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 
 /**
  * Calcula juros compostos com aportes mensais regulares.
@@ -63,10 +80,11 @@ function simulateCompound(
   };
 }
 
-export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser }) => {
+export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser, selectedMonth }) => {
   const [subTab, setSubTab] = useState<'reserve' | 'projection'>('reserve');
   const [loading, setLoading] = useState(true);
   const [movements, setMovements] = useState<InvestmentMovement[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringReserveRule[]>([]);
   const [totalAportes, setTotalAportes] = useState(0);
   const [totalResgates, setTotalResgates] = useState(0);
   const [netAccumulated, setNetAccumulated] = useState(0);
@@ -96,6 +114,8 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
   const [movementModal, setMovementModal] = useState<'aporte' | 'resgate' | null>(null);
   const [movDesc, setMovDesc] = useState('');
   const [movVal, setMovVal] = useState('');
+  const [movShared, setMovShared] = useState(false);
+  const [movOwner, setMovOwner] = useState<string>(currentUser);
   const [movDate, setMovDate] = useState(() => {
     const today = new Date().toISOString().split('T')[0];
     return today < '2027-01-01' ? '2027-01-05' : today;
@@ -111,6 +131,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
         getReserveSettings()
       ]);
       setMovements(invRes.movements);
+      setRecurringRules(invRes.recurringRules);
       setTotalAportes(invRes.totalAportes);
       setTotalResgates(invRes.totalResgates);
       setNetAccumulated(invRes.netAccumulated);
@@ -136,6 +157,37 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
   }, [fetchData]);
 
   const currentTotalReserve = Math.max(0, reserveSettings.initial_balance + netAccumulated);
+
+  // Verifica quais metas recorrentes (ex: Guardar) estão previstas ou já confirmadas no mês selecionado
+  const monthLabel = formatMonthLabel(selectedMonth);
+  const monthlyPlannedItems = useMemo(() => {
+    const monthAportes = movements.filter(
+      (m) => m.kind === 'aporte' && m.date.startsWith(selectedMonth)
+    );
+    return recurringRules.map((rule) => {
+      const ruleKey = normalizeText(rule.description);
+      const matched = monthAportes.find((m) => {
+        const movKey = normalizeText(m.description);
+        return movKey.includes(ruleKey) || ruleKey.includes(movKey);
+      });
+      return {
+        rule,
+        confirmed: Boolean(matched),
+        confirmedValue: matched ? matched.value : 0
+      };
+    });
+  }, [recurringRules, movements, selectedMonth]);
+
+  const pendingPlannedTotal = useMemo(
+    () =>
+      monthlyPlannedItems
+        .filter((item) => !item.confirmed)
+        .reduce((acc, item) => acc + item.rule.estimated_value, 0),
+    [monthlyPlannedItems]
+  );
+
+  const projectedReserveWithPlanned = currentTotalReserve + pendingPlannedTotal;
+
   const baseMonthlyRate = monthlyAverageRealized > 0
     ? monthlyAverageRealized
     : (recurringMonthlyTarget > 0 ? recurringMonthlyTarget : 2000);
@@ -225,13 +277,14 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
     try {
       if (movementModal === 'aporte') {
         const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        await addExpenses('', '', `Despesas [${currentUser}]`, [[
+        const targetOwner = movOwner === 'Wesley' || movOwner === 'Luana' ? movOwner : currentUser;
+        await addExpenses('', '', `Despesas [${targetOwner}]`, [[
           id,
           movDate,
           movDesc.trim() || 'Aporte na Reserva',
           valNum,
           'Investimentos',
-          false,
+          movShared,
           '',
           'Pix'
         ]]);
@@ -382,6 +435,26 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
             <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '6px' }}>
               Saldo anterior {formatBRL(reserveSettings.initial_balance)} · +{formatBRL(totalAportes)} guardados · -{formatBRL(totalResgates)} resgates
             </div>
+            {pendingPlannedTotal > 0 && (
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginTop: '10px',
+                padding: '6px 12px',
+                borderRadius: '999px',
+                backgroundColor: 'var(--color-warning-soft)',
+                color: 'var(--color-warning)',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                flexWrap: 'wrap'
+              }}>
+                <CalendarClock size={14} />
+                <span>
+                  + {formatBRL(pendingPlannedTotal)} previsto em {monthLabel} → Saldo previsto: {formatBRL(projectedReserveWithPlanned)}
+                </span>
+              </div>
+            )}
           </div>
 
           <button
@@ -469,6 +542,9 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
             onClick={() => {
               setMovDesc('Aporte na Reserva');
               setMovVal('');
+              setMovShared(false);
+              setMovOwner(currentUser);
+              setMovDate(`${selectedMonth}-05`);
               setMovementModal('aporte');
             }}
             style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px' }}
@@ -482,6 +558,9 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
             onClick={() => {
               setMovDesc('Resgate da Reserva');
               setMovVal('');
+              setMovShared(false);
+              setMovOwner(currentUser);
+              setMovDate(`${selectedMonth}-05`);
               setMovementModal('resgate');
             }}
             style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px', color: 'var(--color-danger)' }}
@@ -495,6 +574,94 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser 
       {/* ABA 1: MINHA RESERVA */}
       {subTab === 'reserve' && (
         <>
+          {/* Aportes Previstos do Mês (vinculados às despesas recorrentes como "Guardar") */}
+          {monthlyPlannedItems.length > 0 && (
+            <div className="glass-card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <CalendarClock size={16} style={{ color: 'var(--color-warning)' }} />
+                  <h3 style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                    Previsto para {monthLabel}
+                  </h3>
+                </div>
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  Comprometido nas Contas Recorrentes
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {monthlyPlannedItems.map(({ rule, confirmed, confirmedValue }) => {
+                  const dueDayStr = String(rule.due_day).padStart(2, '0');
+                  return (
+                    <div
+                      key={rule.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        backgroundColor: 'var(--bg-primary)',
+                        border: `1px solid ${confirmed ? 'var(--color-primary)' : 'var(--border-glass)'}`,
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-title)' }}>
+                            {rule.description}
+                          </span>
+                          <span style={{
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: confirmed ? 'var(--color-primary-soft)' : 'var(--color-warning-soft)',
+                            color: confirmed ? 'var(--color-primary)' : 'var(--color-warning)'
+                          }}>
+                            {confirmed ? 'Confirmado no mês' : 'Previsto'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                          Vence dia {rule.due_day} · {rule.owner}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
+                        <strong style={{
+                          fontSize: '0.98rem',
+                          fontWeight: 800,
+                          color: confirmed ? 'var(--color-primary)' : 'var(--text-title)',
+                          fontVariantNumeric: 'tabular-nums'
+                        }}>
+                          {formatBRL(confirmed ? confirmedValue : rule.estimated_value)}
+                        </strong>
+
+                        {!confirmed && (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => {
+                              setMovDesc(rule.description);
+                              setMovVal(String(rule.estimated_value));
+                              setMovDate(`${selectedMonth}-${dueDayStr}`);
+                              setMovShared(rule.owner === 'Compartilhado');
+                              setMovOwner(rule.owner === 'Compartilhado' ? currentUser : rule.owner);
+                              setMovementModal('aporte');
+                            }}
+                            style={{ padding: '7px 14px', fontSize: '0.82rem', borderRadius: '10px' }}
+                          >
+                            Confirmar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {/* Mini KPIs */}
           <div style={{
             display: 'grid',

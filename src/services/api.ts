@@ -1485,13 +1485,22 @@ export interface InvestmentMovement {
   tag: string;
 }
 
+export interface RecurringReserveRule {
+  id: string;
+  description: string;
+  estimated_value: number;
+  due_day: number;
+  owner: string;
+}
+
 /**
- * Busca todos os aportes (despesas com tag Investimentos) e resgates (receitas com tag Resgate)
- * + regras recorrentes de investimento para cálculo de acumulado e projeção patrimonial.
+ * Busca todos os aportes (despesas com tag Investimentos/Reserva ou descrição Guardar) e resgates
+ * + regras recorrentes de investimento/reserva para cálculo de acumulado, previsto e projeção.
  */
 export async function getInvestmentsData(): Promise<{
   success: boolean;
   movements: InvestmentMovement[];
+  recurringRules: RecurringReserveRule[];
   totalAportes: number;
   totalResgates: number;
   netAccumulated: number;
@@ -1502,6 +1511,7 @@ export async function getInvestmentsData(): Promise<{
   const cached = getCached<{
     success: boolean;
     movements: InvestmentMovement[];
+    recurringRules: RecurringReserveRule[];
     totalAportes: number;
     totalResgates: number;
     netAccumulated: number;
@@ -1515,7 +1525,7 @@ export async function getInvestmentsData(): Promise<{
       supabase
         .from('expenses')
         .select('id, date, description, value, user_owner, tag')
-        .or('tag.ilike.%Investimento%,tag.ilike.%Reserva%')
+        .or('tag.ilike.%Investimento%,tag.ilike.%Reserva%,description.ilike.%Guardar%')
         .order('date', { ascending: false }),
       supabase
         .from('incomes')
@@ -1524,7 +1534,7 @@ export async function getInvestmentsData(): Promise<{
         .order('date', { ascending: false }),
       supabase
         .from('recurring_rules')
-        .select('description, estimated_value, category_type, active')
+        .select('id, description, estimated_value, due_day, owner, category_type, active')
         .eq('active', true)
         .eq('rule_type', 'expense')
     ]);
@@ -1564,17 +1574,26 @@ export async function getInvestmentsData(): Promise<{
       ? Math.max(0, netAccumulated / distinctMonths.size)
       : 0;
 
-    const recurringMonthlyTarget = (rulesRes.data || [])
+    const recurringRules: RecurringReserveRule[] = (rulesRes.data || [])
       .filter((r) => {
         const cat = String(r.category_type || '').toLowerCase();
         const desc = String(r.description || '').toLowerCase();
         return cat.includes('invest') || desc.includes('guardar') || desc.includes('reserva') || desc.includes('invest');
       })
-      .reduce((acc, r) => acc + (Number(r.estimated_value) || 0), 0);
+      .map((r) => ({
+        id: String(r.id),
+        description: String(r.description || 'Guardar'),
+        estimated_value: Number(r.estimated_value) || 0,
+        due_day: Number(r.due_day) || 5,
+        owner: String(r.owner || 'Compartilhado')
+      }));
+
+    const recurringMonthlyTarget = recurringRules.reduce((acc, r) => acc + r.estimated_value, 0);
 
     const result = {
       success: true,
       movements,
+      recurringRules,
       totalAportes,
       totalResgates,
       netAccumulated,
@@ -1588,6 +1607,7 @@ export async function getInvestmentsData(): Promise<{
     return {
       success: false,
       movements: [],
+      recurringRules: [],
       totalAportes: 0,
       totalResgates: 0,
       netAccumulated: 0,

@@ -168,7 +168,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
       const tabName = recurringType === 'expense'
         ? `Despesas [${isShared ? currentUser : targetUser}]`
         : `Recebimentos [${targetUser}]`;
-      const ruleTag = 'Recorrentes'; // Tag específica ou herdada
+      const isReserveRule = /guardar|reserva|invest/i.test(confirmDescription);
+      const ruleTag = recurringType === 'expense' && isReserveRule ? 'Investimentos' : 'Recorrentes';
 
       const row = recurringType === 'expense'
         ? [

@@ -65,7 +65,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   import: 'Importar'
 };
 
-const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history']);
+const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history', 'investments']);
 const MIN_MONTH = '2027-01';
 
 const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
@@ -607,7 +607,13 @@ function App() {
             />
           )}
 
-          {activeTab === 'investments' && <InvestmentsPanel key={`investments-${refreshKey}`} currentUser={currentUser} />}
+          {activeTab === 'investments' && (
+            <InvestmentsPanel
+              key={`investments-${refreshKey}`}
+              currentUser={currentUser}
+              selectedMonth={selectedMonth}
+            />
+          )}
           {activeTab === 'categories' && <CategoriesPanel key={`categories-${refreshKey}`} />}
           {activeTab === 'forecast' && <ForecastPanel key={`forecast-${refreshKey}`} url="" token="" />}
           {activeTab === 'comparison' && <ComparisonPanel key={`comparison-${refreshKey}`} url="" token="" />}
