@@ -205,9 +205,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const projectedBalance = projectedIncome - projectedExpense;
   const committedPct = projectedIncome > 0 ? Math.min(100, Math.round((projectedExpense / projectedIncome) * 100)) : 0;
 
-  // Gastos por Categoria (usa a categoria principal quando houver múltiplas tags)
+  // Gastos por Categoria (usa a categoria principal quando houver múltiplas tags e ignora créditos negativos na pizza)
   const categoryMap: Record<string, number> = {};
   allExpenses.forEach((exp) => {
+    if (exp.value <= 0) return;
     const primaryTag = exp.tag.split(',')[0]?.trim() || 'Outros';
     categoryMap[primaryTag] = (categoryMap[primaryTag] || 0) + exp.value;
   });
@@ -596,8 +597,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         {formattedDate} · {exp.tag} · {exp.paymentMethod}
                       </div>
                     </div>
-                    <strong style={{ color: 'var(--text-title)', fontSize: '0.92rem', flexShrink: 0 }}>
-                      {formatBRL(exp.value)}
+                    <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.92rem', flexShrink: 0 }}>
+                      {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
                     </strong>
                   </div>
                 );

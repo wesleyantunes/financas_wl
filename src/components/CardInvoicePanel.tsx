@@ -100,6 +100,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     };
   }, []);
   const [isShared, setIsShared] = useState(false);
+  const [isCredit, setIsCredit] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
   const [installments, setInstallments] = useState('2');
   const [submitting, setSubmitting] = useState(false);
@@ -112,6 +113,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [editDate, setEditDate] = useState('');
   const [editTag, setEditTag] = useState('');
   const [editIsShared, setEditIsShared] = useState(false);
+  const [editIsCredit, setEditIsCredit] = useState(false);
   const [editApplyFuture, setEditApplyFuture] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -224,7 +226,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const handleOpenEdit = (exp: NormalizedExpense) => {
     setEditingExpense(exp);
     setEditDescription(exp.description.replace(/\s*\(\d{2}\/\d{2}\)$/, ''));
-    setEditValue(String(exp.value));
+    setEditIsCredit(exp.value < 0);
+    setEditValue(String(Math.abs(exp.value)));
     setEditDate(exp.date);
     setEditTag(exp.tag);
     setEditIsShared(exp.isShared);
@@ -245,6 +248,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       alert('Por favor, digite um valor válido.');
       return;
     }
+    const finalEditVal = editIsCredit ? -Math.abs(parsedVal) : Math.abs(parsedVal);
 
     setSaving(true);
     try {
@@ -279,7 +283,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           editingExpense.id,
           editDate,
           descriptionField,
-          parsedVal,
+          finalEditVal,
           editTag,
           editIsShared,
           editingExpense.installmentGroupId,
@@ -349,7 +353,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     }
 
     const parsedInstallments = parseInt(installments);
-    if (isInstallment && (isNaN(parsedInstallments) || parsedInstallments < 2)) {
+    if (!isCredit && isInstallment && (isNaN(parsedInstallments) || parsedInstallments < 2)) {
       alert('O número de parcelas deve ser no mínimo 2.');
       return;
     }
@@ -366,7 +370,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         return `${y}-${m}-${day}`;
       };
 
-      if (isInstallment) {
+      if (!isCredit && isInstallment) {
         const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
         const installmentGroupId = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
@@ -391,11 +395,12 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         }
       } else {
         const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const finalValue = isCredit ? -Math.abs(parsedValue) : Math.abs(parsedValue);
         generatedExpenses.push([
           id,
           date,
           description,
-          parsedValue,
+          finalValue,
           selectedTag,
           isShared,
           "",
@@ -407,9 +412,11 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       await addExpenses(url, token, tabName, generatedExpenses);
 
       setToastMessage(
-        isInstallment 
-          ? `${parsedInstallments} parcelas gravadas com sucesso!` 
-          : 'Despesa cadastrada com sucesso!'
+        isCredit
+          ? 'Crédito / Cashback lançado na fatura!'
+          : isInstallment 
+            ? `${parsedInstallments} parcelas gravadas com sucesso!` 
+            : 'Despesa cadastrada com sucesso!'
       );
 
       // Limpeza do formulário
@@ -418,6 +425,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       setDate(new Date().toISOString().split('T')[0]);
       setSelectedTag(availableTags[0] || 'Outros');
       setIsShared(false);
+      setIsCredit(false);
       setIsInstallment(false);
       setInstallments('2');
       setIsFormOpen(false);
@@ -688,11 +696,73 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
         {isFormOpen && (
           <form onSubmit={handleSubmit} style={{ padding: '0 24px 24px 24px', borderTop: '1px solid var(--border-glass)', animation: 'slide-down 0.3s ease' }}>
+            {/* Tipo: Compra vs Crédito / Cashback */}
+            <div style={{
+              display: 'flex',
+              background: 'var(--bg-tertiary)',
+              borderRadius: '10px',
+              padding: '4px',
+              marginTop: '18px',
+              maxWidth: '380px'
+            }}>
+              <button
+                type="button"
+                onClick={() => setIsCredit(false)}
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: !isCredit ? 'var(--color-primary)' : 'transparent',
+                  color: !isCredit ? 'var(--text-on-primary)' : 'var(--text-muted)',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer'
+                }}
+              >
+                Compra
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCredit(true);
+                  setIsInstallment(false);
+                }}
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: isCredit ? 'var(--color-primary)' : 'transparent',
+                  color: isCredit ? 'var(--text-on-primary)' : 'var(--text-muted)',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer'
+                }}
+              >
+                Crédito / Cashback
+              </button>
+            </div>
+
+            {isCredit && (
+              <div style={{
+                marginTop: '12px',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                background: 'var(--color-primary-soft)',
+                color: 'var(--color-primary)',
+                fontSize: '0.82rem',
+                fontWeight: 500
+              }}>
+                Este valor será lançado como <strong>crédito na fatura</strong> e abatido do total a pagar.
+              </div>
+            )}
+
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
               gap: '16px',
-              marginTop: '20px'
+              marginTop: '16px'
             }}>
               {/* Descrição */}
               <div className="form-group">
@@ -703,7 +773,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="Ex: Supermercado Koch"
+                  placeholder={isCredit ? 'Ex: Cashback troca de pontos, Estorno' : 'Ex: Supermercado Koch'}
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                 />
@@ -711,7 +781,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
               {/* Valor */}
               <div className="form-group">
-                <label className="form-label">Valor Total (R$)</label>
+                <label className="form-label">{isCredit ? 'Valor do Crédito (R$)' : 'Valor Total (R$)'}</label>
                 <input
                   type="number"
                   step="0.01"
@@ -910,6 +980,19 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                     {/* Descrição */}
                     <td style={{ padding: '16px 24px', fontWeight: '500', color: 'var(--text-title)', fontSize: '0.9rem' }}>
                       {exp.description}
+                      {exp.value < 0 && (
+                        <span style={{
+                          marginLeft: '8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: 'var(--color-primary-soft)',
+                          color: 'var(--color-primary)'
+                        }}>
+                          Crédito
+                        </span>
+                      )}
                     </td>
 
                     {/* Tag */}
@@ -952,8 +1035,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                     </td>
 
                     {/* Valor */}
-                    <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: '600', color: 'var(--text-title)', fontSize: '0.95rem', whiteSpace: 'nowrap' }}>
-                      R$ {exp.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: '600', color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.95rem', whiteSpace: 'nowrap' }}>
+                      {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
 
                     {/* Ações */}
@@ -1033,9 +1116,22 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                     <strong style={{ color: 'var(--text-title)', fontSize: '0.92rem', wordBreak: 'break-word' }}>
                       {exp.description}
+                      {exp.value < 0 && (
+                        <span style={{
+                          marginLeft: '6px',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          background: 'var(--color-primary-soft)',
+                          color: 'var(--color-primary)'
+                        }}>
+                          Crédito
+                        </span>
+                      )}
                     </strong>
-                    <strong style={{ color: 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
-                      R$ {exp.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
+                      {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </strong>
                   </div>
 

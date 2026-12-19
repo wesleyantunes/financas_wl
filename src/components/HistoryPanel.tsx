@@ -674,8 +674,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     )}
                     
                     {/* Value */}
-                    <td style={{ padding: '12px 8px', fontSize: '0.95rem', fontWeight: 'bold', color: 'var(--text-title)', textAlign: 'right' }}>
-                      R$ {exp.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    <td style={{ padding: '12px 8px', fontSize: '0.95rem', fontWeight: 'bold', color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </td>
                     
                     {/* Actions */}
@@ -744,8 +744,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                         {exp.description}
                       </strong>
                     </div>
-                    <strong style={{ color: 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
-                      R$ {exp.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
+                      {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </strong>
                   </div>
 

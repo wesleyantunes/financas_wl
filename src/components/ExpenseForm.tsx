@@ -37,6 +37,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
   const [isShared, setIsShared] = useState(false);
   const [wesleySplit, setWesleySplit] = useState(50);
   const [isInstallment, setIsInstallment] = useState(false);
+  const [isCardCredit, setIsCardCredit] = useState(false);
   const [installments, setInstallments] = useState('2');
   const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Cartão Wesley' | 'Cartão Luana' | 'Boleto'>('Pix');
 
@@ -91,7 +92,9 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
     }
 
     const parsedInstallments = parseInt(installments);
-    if (entryType === 'expense' && isInstallment) {
+    const isCardMethod = paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana';
+    const applyCredit = entryType === 'expense' && isCardMethod && isCardCredit;
+    if (entryType === 'expense' && !applyCredit && isInstallment) {
       if (isNaN(parsedInstallments) || parsedInstallments < 2) {
         setError('O número de parcelas deve ser no mínimo 2.');
         return;
@@ -120,7 +123,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           parsedValue,
           selectedTag
         ]);
-      } else if (isInstallment) {
+      } else if (!applyCredit && isInstallment) {
         const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
         const installmentGroupId = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
@@ -146,11 +149,12 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         }
       } else {
         const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const finalVal = applyCredit ? -Math.abs(parsedValue) : Math.abs(parsedValue);
         generatedExpenses.push([
           id,
           date,
           description,
-          parsedValue,
+          finalVal,
           selectedTag,
           isShared,
           "", // Sem ID de parcelamento
@@ -166,9 +170,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       setToastMessage(
         entryType === 'receivable'
           ? 'Recebimento cadastrado com sucesso!'
-          : isInstallment
-            ? `${parsedInstallments} parcelas gravadas com sucesso!`
-            : 'Despesa cadastrada com sucesso!'
+          : applyCredit
+            ? 'Crédito / Cashback lançado na fatura!'
+            : isInstallment
+              ? `${parsedInstallments} parcelas gravadas com sucesso!`
+              : 'Despesa cadastrada com sucesso!'
       );
 
       // Limpeza do formulário
@@ -179,6 +185,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
       setIsShared(false);
       setWesleySplit(50);
       setIsInstallment(false);
+      setIsCardCredit(false);
       setInstallments('2');
       setPaymentMethod('Pix');
 
@@ -434,6 +441,30 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                   </div>
                 );
               })()}
+              {(paymentMethod === 'Cartão Wesley' || paymentMethod === 'Cartão Luana') && (
+                <label style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '10px',
+                  fontSize: '0.84rem',
+                  fontWeight: 500,
+                  color: 'var(--text-main)',
+                  cursor: 'pointer'
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={isCardCredit}
+                    onChange={(e) => {
+                      setIsCardCredit(e.target.checked);
+                      if (e.target.checked) setIsInstallment(false);
+                    }}
+                    disabled={submitting}
+                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
+                  />
+                  <span>Crédito / Cashback na fatura (abate do total)</span>
+                </label>
+              )}
             </div>
           )}
 
