@@ -15,6 +15,7 @@ import {
   PieChart as PieChartIcon,
   ReceiptText,
   ChevronRight,
+  QrCode,
   X
 } from 'lucide-react';
 import {
@@ -504,6 +505,48 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 Saldo atual, meta e projeção 1/5/10 anos
+              </div>
+            </div>
+          </div>
+          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
+        </div>
+
+        {/* QR Code Receipt Scanner Shortcut */}
+        <div
+          className="glass-card"
+          onClick={() => onNavigate && onNavigate('scanner')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '14px',
+            cursor: onNavigate ? 'pointer' : 'default',
+            padding: '18px 20px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{
+              width: '42px',
+              height: '42px',
+              borderRadius: '12px',
+              background: 'var(--color-primary-soft)',
+              color: 'var(--color-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <QrCode size={20} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                Cupom Fiscal
+              </div>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
+                Escanear QR Code
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Itens de mercado e gráficos
               </div>
             </div>
           </div>

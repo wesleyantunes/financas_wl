@@ -1616,3 +1616,378 @@ export async function getInvestmentsData(): Promise<{
     };
   }
 }
+
+// ============================================================
+// CUPOM FISCAL (NFC-e) & ITENS DE MERCADO
+// ============================================================
+
+export interface ParsedNfceItem {
+  code: string;
+  description: string;
+  ncm: string | null;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  totalPrice: number;
+  itemCategory?: string;
+}
+
+export interface ParsedNfceReceipt {
+  accessKey: string;
+  storeName: string;
+  storeCnpj: string;
+  issuedDate: string;
+  issuedAtLabel: string;
+  grossTotal: number;
+  discountTotal: number;
+  netTotal: number;
+  paymentLabel: string;
+  itemCount: number;
+  items: ParsedNfceItem[];
+}
+
+export interface MarketItemRecord {
+  id: string;
+  receipt_id: string;
+  expense_id: string;
+  purchased_at: string;
+  store_name: string;
+  store_origin: string;
+  product_code: string;
+  description: string;
+  ncm: string | null;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  total_price: number;
+  item_category: string;
+}
+
+export interface ReceiptRecord {
+  id: string;
+  expense_id: string;
+  access_key: string;
+  store_name: string;
+  store_cnpj: string;
+  store_origin: string;
+  issued_at: string;
+  gross_total: number;
+  discount_total: number;
+  net_total: number;
+  item_count: number;
+  raw_url: string;
+}
+
+const ITEM_MEMORY_LOCAL_KEY = 'finance_item_category_memory_v1';
+
+/**
+ * Consulta o endpoint /api/nfce para extrair dados e itens de um QR Code da SEFAZ.
+ */
+export async function fetchNfceFromQrUrl(qrUrl: string): Promise<{
+  success: boolean;
+  receipt?: ParsedNfceReceipt;
+  error?: string;
+}> {
+  try {
+    const resp = await fetch('/api/nfce', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: qrUrl.trim() })
+    });
+    const data = await resp.json() as {
+      success: boolean;
+      receipt?: ParsedNfceReceipt;
+      error?: string;
+    };
+    if (!resp.ok || !data.success) {
+      return { success: false, error: data.error || 'Não foi possível ler o cupom fiscal.' };
+    }
+    return data;
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro de conexão ao consultar cupom.'
+    };
+  }
+}
+
+/**
+ * Carrega o mapa de aprendizado de categorias por produto (Supabase + fallback local).
+ */
+export async function getItemCategoryMemory(): Promise<Record<string, string>> {
+  let localMap: Record<string, string> = {};
+  try {
+    const raw = localStorage.getItem(ITEM_MEMORY_LOCAL_KEY);
+    if (raw) localMap = JSON.parse(raw) as Record<string, string>;
+  } catch {
+    // ignora
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('item_category_rules')
+      .select('normalized_key, category');
+
+    if (error) throw error;
+    const merged: Record<string, string> = { ...localMap };
+    (data || []).forEach((row) => {
+      if (row.normalized_key && row.category) {
+        merged[String(row.normalized_key)] = String(row.category);
+      }
+    });
+    try {
+      localStorage.setItem(ITEM_MEMORY_LOCAL_KEY, JSON.stringify(merged));
+    } catch {
+      // ignora
+    }
+    return merged;
+  } catch {
+    return localMap;
+  }
+}
+
+/**
+ * Salva regras aprendidas (produto normalizado -> categoria) no Supabase e localStorage.
+ */
+export async function saveItemCategoryRules(
+  rules: { normalized_key: string; category: string }[]
+): Promise<void> {
+  if (rules.length === 0) return;
+
+  try {
+    const existing = await getItemCategoryMemory();
+    rules.forEach((r) => {
+      if (r.normalized_key) existing[r.normalized_key] = r.category;
+    });
+    localStorage.setItem(ITEM_MEMORY_LOCAL_KEY, JSON.stringify(existing));
+  } catch {
+    // ignora
+  }
+
+  try {
+    const rows = rules
+      .filter((r) => r.normalized_key && r.category)
+      .map((r) => ({
+        normalized_key: r.normalized_key,
+        category: r.category,
+        updated_at: new Date().toISOString()
+      }));
+    if (rows.length > 0) {
+      await supabase
+        .from('item_category_rules')
+        .upsert(rows, { onConflict: 'normalized_key' });
+    }
+  } catch (err) {
+    console.warn('Tabela item_category_rules indisponível no Supabase, mantido localmente:', err);
+  }
+}
+
+/**
+ * Verifica se a chave de 44 dígitos do cupom já foi escaneada antes.
+ */
+export async function checkReceiptExists(accessKey: string): Promise<boolean> {
+  if (!accessKey) return false;
+  try {
+    const { data, error } = await supabase
+      .from('receipts')
+      .select('id')
+      .eq('access_key', accessKey)
+      .maybeSingle();
+    if (error) return false;
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Salva 1 lançamento consolidado em `expenses` + cabeçalho em `receipts` + itens detalhados em `market_items`.
+ */
+export async function saveReceiptWithExpense(params: {
+  currentUser: 'Wesley' | 'Luana';
+  storeOrigin: string;
+  expenseTag: string;
+  paymentMethod: string;
+  isShared: boolean;
+  wesleySplit: number;
+  rawUrl: string;
+  receipt: ParsedNfceReceipt;
+  classifiedItems: (ParsedNfceItem & { itemCategory: string })[];
+  learnedRules: { normalized_key: string; category: string }[];
+}): Promise<{ success: boolean; expenseId: string; receiptSaved: boolean }> {
+  const {
+    currentUser,
+    storeOrigin,
+    expenseTag,
+    paymentMethod,
+    isShared,
+    wesleySplit,
+    rawUrl,
+    receipt,
+    classifiedItems,
+    learnedRules
+  } = params;
+
+  const expenseId = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const receiptId = `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+  // 1. Grava 1 único lançamento consolidado em expenses
+  await addExpenses('', '', `Despesas [${currentUser}]`, [[
+    expenseId,
+    receipt.issuedDate,
+    receipt.storeName,
+    receipt.netTotal,
+    expenseTag,
+    isShared,
+    '',
+    paymentMethod,
+    isShared ? wesleySplit : ''
+  ]]);
+
+  // 2. Grava cabeçalho do cupom e itens detalhados na tabela de mercado
+  let receiptSaved = false;
+  try {
+    const { error: rcptError } = await supabase.from('receipts').insert([{
+      id: receiptId,
+      expense_id: expenseId,
+      access_key: receipt.accessKey || receiptId,
+      store_name: receipt.storeName,
+      store_cnpj: receipt.storeCnpj,
+      store_origin: storeOrigin,
+      issued_at: receipt.issuedDate,
+      gross_total: receipt.grossTotal,
+      discount_total: receipt.discountTotal,
+      net_total: receipt.netTotal,
+      item_count: classifiedItems.length,
+      raw_url: rawUrl
+    }]);
+
+    if (rcptError) throw rcptError;
+
+    const itemRows = classifiedItems.map((item, idx) => ({
+      id: `mitem_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+      receipt_id: receiptId,
+      expense_id: expenseId,
+      purchased_at: receipt.issuedDate,
+      store_name: receipt.storeName,
+      store_origin: storeOrigin,
+      product_code: item.code || '',
+      description: item.description,
+      ncm: item.ncm || null,
+      quantity: item.quantity || 1,
+      unit: item.unit || 'UN',
+      unit_price: item.unitPrice || 0,
+      total_price: item.totalPrice || 0,
+      item_category: item.itemCategory || 'Outros'
+    }));
+
+    if (itemRows.length > 0) {
+      const { error: itemsError } = await supabase.from('market_items').insert(itemRows);
+      if (itemsError) throw itemsError;
+    }
+
+    receiptSaved = true;
+  } catch (err) {
+    console.warn('Tabelas receipts/market_items indisponíveis no Supabase (despesa principal foi salva):', err);
+  }
+
+  // 3. Salva regras aprendidas
+  if (learnedRules.length > 0) {
+    await saveItemCategoryRules(learnedRules);
+  }
+
+  clearApiCache();
+  return { success: true, expenseId, receiptSaved };
+}
+
+/**
+ * Busca os itens de mercado e cupons escaneados para análise de onde o gasto está pesando.
+ */
+export async function getMarketAnalytics(month?: string): Promise<{
+  success: boolean;
+  receipts: ReceiptRecord[];
+  items: MarketItemRecord[];
+  byCategory: { category: string; total: number; count: number; percentage: number }[];
+  totalSpent: number;
+  tableMissing?: boolean;
+}> {
+  const cacheKey = `market:analytics:${month || 'all'}`;
+  const cached = getCached<{
+    success: boolean;
+    receipts: ReceiptRecord[];
+    items: MarketItemRecord[];
+    byCategory: { category: string; total: number; count: number; percentage: number }[];
+    totalSpent: number;
+    tableMissing?: boolean;
+  }>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    let itemsQuery = supabase
+      .from('market_items')
+      .select('*')
+      .order('purchased_at', { ascending: false });
+
+    let receiptsQuery = supabase
+      .from('receipts')
+      .select('*')
+      .order('issued_at', { ascending: false });
+
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [y, m] = month.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      const startDate = `${month}-01`;
+      const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
+      itemsQuery = itemsQuery.gte('purchased_at', startDate).lte('purchased_at', endDate);
+      receiptsQuery = receiptsQuery.gte('issued_at', startDate).lte('issued_at', endDate);
+    }
+
+    const [itemsRes, receiptsRes] = await Promise.all([itemsQuery, receiptsQuery]);
+    if (itemsRes.error) throw itemsRes.error;
+    if (receiptsRes.error) throw receiptsRes.error;
+
+    const items = (itemsRes.data || []) as MarketItemRecord[];
+    const receipts = (receiptsRes.data || []) as ReceiptRecord[];
+    const totalSpent = items.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
+
+    const grouped = new Map<string, { total: number; count: number }>();
+    items.forEach((item) => {
+      const cat = item.item_category || 'Outros';
+      const prev = grouped.get(cat) || { total: 0, count: 0 };
+      grouped.set(cat, {
+        total: prev.total + (Number(item.total_price) || 0),
+        count: prev.count + 1
+      });
+    });
+
+    const byCategory = Array.from(grouped.entries())
+      .map(([category, info]) => ({
+        category,
+        total: Number(info.total.toFixed(2)),
+        count: info.count,
+        percentage: totalSpent > 0 ? Number(((info.total / totalSpent) * 100).toFixed(1)) : 0
+      }))
+      .sort((a, b) => b.total - a.total);
+
+    const result = {
+      success: true,
+      receipts,
+      items,
+      byCategory,
+      totalSpent: Number(totalSpent.toFixed(2)),
+      tableMissing: false
+    };
+    setCached(cacheKey, result);
+    return result;
+  } catch (err) {
+    console.warn('Tabelas market_items/receipts indisponíveis no Supabase:', err);
+    return {
+      success: false,
+      receipts: [],
+      items: [],
+      byCategory: [],
+      totalSpent: 0,
+      tableMissing: true
+    };
+  }
+}

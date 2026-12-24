@@ -15,6 +15,7 @@ import { ComparisonPanel } from './components/ComparisonPanel';
 import { ImportPanel } from './components/ImportPanel';
 import { CategoriesPanel } from './components/CategoriesPanel';
 import { InvestmentsPanel } from './components/InvestmentsPanel';
+import { ReceiptScannerPanel } from './components/ReceiptScannerPanel';
 import {
   Wallet,
   LogOut,
@@ -30,6 +31,7 @@ import {
   Upload,
   Tags,
   PiggyBank,
+  QrCode,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -43,6 +45,7 @@ export type AppTab =
   | 'recurring'
   | 'cards'
   | 'history'
+  | 'scanner'
   | 'investments'
   | 'categories'
   | 'forecast'
@@ -56,6 +59,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   recurring: 'Contas',
   cards: 'Carteira',
   history: 'Extrato',
+  scanner: 'Cupom NFC-e',
   investments: 'Reserva',
   categories: 'Categorias',
   forecast: 'Previsão',
@@ -65,7 +69,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   import: 'Importar'
 };
 
-const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history', 'investments']);
+const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history', 'investments', 'scanner']);
 const MIN_MONTH = '2027-01';
 
 const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
@@ -297,6 +301,7 @@ function App() {
   ];
 
   const extraNav: { id: AppTab; label: string; desc: string; icon: React.ReactNode }[] = [
+    { id: 'scanner', label: 'Cupom NFC-e', desc: 'Escanear QR Code e itens', icon: <QrCode size={18} /> },
     { id: 'investments', label: 'Reserva', desc: 'Saldo, meta e projeção 1/5/10 anos', icon: <PiggyBank size={18} /> },
     { id: 'categories', label: 'Categorias', desc: 'Cadastrar e inativar tags', icon: <Tags size={18} /> },
     { id: 'forecast', label: 'Previsão', desc: 'Saldo projetado 30/60/90d', icon: <TrendingUp size={18} /> },
@@ -604,6 +609,15 @@ function App() {
               onMonthChange={handleMonthChange}
               initialTagFilter={historyTagFilter}
               onClearTagFilter={() => setHistoryTagFilter('')}
+            />
+          )}
+
+          {activeTab === 'scanner' && (
+            <ReceiptScannerPanel
+              key={`scanner-${refreshKey}`}
+              currentUser={currentUser}
+              selectedMonth={selectedMonth}
+              onSaved={() => setRefreshKey((k) => k + 1)}
             />
           )}
 
