@@ -861,10 +861,30 @@ export async function getMonthData(
     const lastDay = new Date(year, mIndex, 0).getDate();
     const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
 
-    // Para despesas de cartão, a competência do mês M inclui compras do ciclo da fatura
-    const { startDate: cardCycleStart, endDate: cardCycleEnd } = getInvoiceCycleRange(month, 26, 10, true);
-    const queryStartDate = cardCycleStart < startDate ? cardCycleStart : startDate;
-    const queryEndDate = cardCycleEnd > endDate ? cardCycleEnd : endDate;
+    // Carrega os cartões cadastrados para respeitar o fechamento real de cada cartão
+    const cardsRes = await getCreditCards();
+    const activeCards = (cardsRes.cards || []).filter((c) => c.active);
+    const defaultCard = activeCards[0] || DEFAULT_CREDIT_CARDS[0];
+
+    const getCardRange = (paymentMethod: string) => {
+      const matched = activeCards.find(
+        (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
+      ) || defaultCard;
+      return getInvoiceCycleRange(
+        month,
+        matched.closing_day ?? 26,
+        matched.due_day ?? 10,
+        Boolean(matched.anticipate_weekend_closing)
+      );
+    };
+
+    const allCardRanges = (activeCards.length > 0 ? activeCards : [defaultCard]).map((c) =>
+      getInvoiceCycleRange(month, c.closing_day ?? 26, c.due_day ?? 10, Boolean(c.anticipate_weekend_closing))
+    );
+    const minCardStart = allCardRanges.reduce((min, r) => (r.startDate < min ? r.startDate : min), startDate);
+    const maxCardEnd = allCardRanges.reduce((max, r) => (r.endDate > max ? r.endDate : max), endDate);
+    const queryStartDate = minCardStart < startDate ? minCardStart : startDate;
+    const queryEndDate = maxCardEnd > endDate ? maxCardEnd : endDate;
 
     const [expensesRes, incomesRes, recurringRes] = await Promise.all([
       supabase
@@ -892,7 +912,8 @@ export async function getMonthData(
     const rawExpenses = (expensesRes.data || []) as DbExpense[];
     const allExpenses = rawExpenses.filter((e) => {
       if (isCardPaymentMethod(e.payment_method)) {
-        return e.date >= cardCycleStart && e.date <= cardCycleEnd;
+        const range = getCardRange(e.payment_method);
+        return e.date >= range.startDate && e.date <= range.endDate;
       }
       return e.date >= startDate && e.date <= endDate;
     });
