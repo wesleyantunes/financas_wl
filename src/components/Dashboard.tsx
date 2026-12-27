@@ -175,9 +175,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const totalIncome = allReceivablesList.reduce((acc, c) => acc + c.value, 0);
 
-  // Recorrentes pendentes
+  // Recorrentes pendentes (ignora regras marcadas como puladas/desconsideradas neste mês)
   const matchedExpenseIds = new Set<string>();
   const pendingExpensesList = (data?.recurring || []).filter((rule) => {
+    if (rule.skipped_months?.includes(selectedMonth)) return false;
     const matched = findMatchingTransactionForRule(rule, allExpenses, matchedExpenseIds);
     if (matched) {
       matchedExpenseIds.add(matched.id);
@@ -193,6 +194,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const matchedReceivableIds = new Set<string>();
   const pendingReceivablesList = (data?.recurringReceivables || []).filter((rule) => {
+    if (rule.skipped_months?.includes(selectedMonth)) return false;
     const matched = findMatchingTransactionForRule(rule, allReceivablesList, matchedReceivableIds);
     if (matched) {
       matchedReceivableIds.add(matched.id);

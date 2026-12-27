@@ -64,6 +64,7 @@ export interface RawRecurringRule {
   ativo?: boolean | string | number;
   start_month?: string | null;
   notes?: string | null;
+  skipped_months?: string[];
 }
 
 interface DbExpense {
@@ -100,11 +101,45 @@ interface DbRecurringRule {
   active: boolean;
   start_month?: string | null;
   notes?: string | null;
+  skipped_months?: string[] | null;
   created_at?: string;
 }
 
 const RECURRING_START_MONTH_LOCAL_KEY = 'finance_recurring_start_month_v1';
 const RECURRING_NOTES_LOCAL_KEY = 'finance_recurring_notes_v1';
+const RECURRING_SKIPPED_LOCAL_KEY = 'finance_recurring_skipped_months_v1';
+
+function readLocalSkippedMap(): Record<string, string[]> {
+  try {
+    const raw = localStorage.getItem(RECURRING_SKIPPED_LOCAL_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalSkippedMonths(ruleId: string, months: string[]): void {
+  try {
+    const map = readLocalSkippedMap();
+    const unique = Array.from(new Set(months.filter((m) => /^\d{4}-\d{2}$/.test(m))));
+    if (unique.length > 0) {
+      map[ruleId] = unique;
+    } else {
+      delete map[ruleId];
+    }
+    localStorage.setItem(RECURRING_SKIPPED_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // ignora
+  }
+}
+
+function resolveSkippedMonths(ruleId: string, dbValue?: string[] | null): string[] {
+  if (Array.isArray(dbValue)) {
+    return dbValue.filter((m) => /^\d{4}-\d{2}$/.test(m));
+  }
+  const fromLocal = readLocalSkippedMap()[ruleId] || [];
+  return Array.from(new Set(fromLocal));
+}
 
 function readLocalNotes(): Record<string, string> {
   try {
@@ -231,6 +266,7 @@ export interface RawBudget {
   ativo?: boolean | string | number;
   start_month?: string | null;
   notes?: string | null;
+  skipped_months?: string[];
 }
 
 export interface RawAcerto {
@@ -489,6 +525,37 @@ export async function updateRecurringRule(
     console.error('Erro ao atualizar regra recorrente:', error);
     throw error;
   }
+}
+
+/**
+ * Marca ou desmarca uma regra recorrente como desconsiderada (pulada) apenas em um mês YYYY-MM específico
+ */
+export async function toggleSkipRecurringMonth(
+  ruleId: string,
+  month: string,
+  currentSkipped: string[],
+  skip: boolean
+): Promise<{ success: boolean; skippedMonths: string[] }> {
+  const next = skip
+    ? Array.from(new Set([...currentSkipped, month]))
+    : currentSkipped.filter((m) => m !== month);
+
+  saveLocalSkippedMonths(ruleId, next);
+
+  try {
+    const { error } = await supabase
+      .from('recurring_rules')
+      .update({ skipped_months: next })
+      .eq('id', ruleId);
+    if (error && !String(error.message || '').includes('skipped_months')) {
+      throw error;
+    }
+  } catch (error) {
+    console.warn('Não foi possível sincronizar skipped_months no Supabase, salvo localmente:', error);
+  }
+
+  clearApiCache();
+  return { success: true, skippedMonths: next };
 }
 
 /**
@@ -977,7 +1044,8 @@ export async function getMonthData(
         Ativo: r.active,
         ativo: r.active,
         start_month: resolveStartMonth(r.id, r.start_month),
-        notes: resolveNote(r.id, r.notes)
+        notes: resolveNote(r.id, r.notes),
+        skipped_months: resolveSkippedMonths(r.id, r.skipped_months)
       }));
 
     const recurringReceivables: RawRecurringRule[] = allRecurring
@@ -996,7 +1064,8 @@ export async function getMonthData(
         Ativo: r.active,
         ativo: r.active,
         start_month: resolveStartMonth(r.id, r.start_month),
-        notes: resolveNote(r.id, r.notes)
+        notes: resolveNote(r.id, r.notes),
+        skipped_months: resolveSkippedMonths(r.id, r.skipped_months)
       }));
 
     const result = {

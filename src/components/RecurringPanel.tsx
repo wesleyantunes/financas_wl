@@ -6,14 +6,15 @@ import {
   DEFAULT_CREDIT_CARDS,
   addExpenses,
   updateRecurringRule,
-  deleteRecurringRule
+  deleteRecurringRule,
+  toggleSkipRecurringMonth
 } from '../services/api';
 import type { RawExpense, RawRecurringRule, CreditCardItem } from '../services/api';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { findMatchingTransactionForRule, rawExpenseToMatchable } from '../utils/recurringMatch';
 import { RecurringConfig } from './RecurringConfig';
 import { LoadingState } from './LoadingState';
-import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2 } from 'lucide-react';
+import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2, EyeOff, RotateCcw } from 'lucide-react';
 
 interface RecurringPanelProps {
   url: string;
@@ -86,6 +87,21 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const [editType, setEditType] = useState<'Fixo' | 'Variável'>('Fixo');
   const [editOwner, setEditOwner] = useState<'Wesley' | 'Luana' | 'Compartilhado'>('Compartilhado');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [skippingId, setSkippingId] = useState<string | null>(null);
+
+  const handleToggleSkipMonth = async (rule: RawRecurringRule, skip: boolean) => {
+    const ruleId = String(rule.ID || rule.id || '');
+    if (!ruleId) return;
+    setSkippingId(ruleId);
+    try {
+      await toggleSkipRecurringMonth(ruleId, selectedMonth, rule.skipped_months || [], skip);
+      await fetchMonthData();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Erro ao atualizar mês da conta recorrente.');
+    } finally {
+      setSkippingId(null);
+    }
+  };
 
   const fetchMonthData = useCallback(async () => {
     setLoading(true);
@@ -313,7 +329,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
 
   const conciliatedRules = recurringType === 'expense'
     ? (data?.recurring || []).map(rule => {
-        const matched = findMatchingTransactionForRule(rule, matchableExpenses, matchedExpenseIds);
+        const isSkipped = Boolean(rule.skipped_months?.includes(selectedMonth));
+        const matched = isSkipped ? undefined : findMatchingTransactionForRule(rule, matchableExpenses, matchedExpenseIds);
 
         if (matched) {
           matchedExpenseIds.add(matched.id);
@@ -322,11 +339,13 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         return {
           rule,
           isPaid: !!matched,
+          isSkipped,
           expense: matched?.raw
         };
       })
     : (data?.recurringReceivables || []).map(rule => {
-        const matched = findMatchingTransactionForRule(rule, matchableReceivables, matchedReceivableIds);
+        const isSkipped = Boolean(rule.skipped_months?.includes(selectedMonth));
+        const matched = isSkipped ? undefined : findMatchingTransactionForRule(rule, matchableReceivables, matchedReceivableIds);
 
         if (matched) {
           matchedReceivableIds.add(matched.id);
@@ -335,11 +354,12 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         return {
           rule,
           isPaid: !!matched,
+          isSkipped,
           expense: matched?.raw
         };
       });
 
-  const pendingRules = conciliatedRules.filter(r => !r.isPaid);
+  const pendingRules = conciliatedRules.filter(r => !r.isPaid && !r.isSkipped);
 
   const rulesWesley = conciliatedRules.filter(r => (r.rule.Dono || r.rule.dono) === 'Wesley');
   const rulesLuana = conciliatedRules.filter(r => (r.rule.Dono || r.rule.dono) === 'Luana');
@@ -351,8 +371,9 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     emptyMessage: string, 
     showIfEmpty = false
   ) => {
-    const pending = rules.filter(r => !r.isPaid);
+    const pending = rules.filter(r => !r.isPaid && !r.isSkipped);
     const paid = rules.filter(r => r.isPaid);
+    const skipped = rules.filter(r => r.isSkipped);
 
     if (rules.length === 0) {
       if (!showIfEmpty) return null;
@@ -425,7 +446,17 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                       <strong style={{ color: 'var(--text-title)', whiteSpace: 'nowrap' }}>
                         R$ {estimatedVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </strong>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void handleToggleSkipMonth(rule, true)}
+                          disabled={skippingId === String(rule.ID || rule.id)}
+                          title="Desconsiderar esta conta apenas neste mês"
+                          style={{ width: 'auto', padding: '6px 9px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)' }}
+                        >
+                          <EyeOff size={13} /> Pular
+                        </button>
                         <button 
                           type="button"
                           className="btn btn-secondary" 
@@ -497,6 +528,44 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                         style={{ width: 'auto', padding: '6px 10px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Pencil size={13} /> Editar Regra
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Desconsideradas neste mês */}
+        {skipped.length > 0 && (
+          <div style={{ marginTop: paid.length > 0 || pending.length > 0 ? '20px' : '0' }}>
+            <h4 style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              Desconsideradas neste mês ({skipped.length})
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {skipped.map(({ rule }) => {
+                const ruleId = String(rule.ID || rule.id || '');
+                const estimatedVal = rule.ValorEstimado || rule['Valor Estimado'] || 0;
+                return (
+                  <div key={ruleId} className="recurring-row" style={{ opacity: 0.65 }}>
+                    <div style={{ textAlign: 'left', minWidth: 0 }}>
+                      <strong style={{ display: 'block', color: 'var(--text-muted)', textDecoration: 'line-through', wordBreak: 'break-word' }}>
+                        {rule.Descrição || rule.desc}
+                      </strong>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <EyeOff size={12} /> Não será cobrada neste mês (R$ {estimatedVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                      </span>
+                    </div>
+                    <div className="recurring-row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => void handleToggleSkipMonth(rule, false)}
+                        disabled={skippingId === ruleId}
+                        style={{ width: 'auto', padding: '6px 10px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <RotateCcw size={13} /> Restaurar
                       </button>
                     </div>
                   </div>
