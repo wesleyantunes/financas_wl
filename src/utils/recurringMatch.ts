@@ -52,12 +52,17 @@ export function findMatchingTransactionForRule<T extends MatchableTransaction>(
     if (alreadyMatchedIds.has(tx.id)) return false;
     if (tx.value <= 0) return false;
     if (tx.installmentGroupId && String(tx.installmentGroupId).trim() !== '') return false;
-    if (isInstallmentDescription(tx.description)) return false;
+    const normDesc = normalizeText(tx.description);
+    const hasRecurringNotePrefix = normDesc.startsWith(`${ruleDesc} — `) || normDesc.startsWith(`${ruleDesc} - `);
+    if (!hasRecurringNotePrefix && isInstallmentDescription(tx.description)) return false;
     return true;
   });
 
-  // 1ª prioridade: correspondência exata de descrição (ex.: clicou em Confirmar na regra)
-  const exactMatch = candidates.find((tx) => normalizeText(tx.description) === ruleDesc);
+  // 1ª prioridade: correspondência exata de descrição ou confirmação com observação ("Regra — Observação")
+  const exactMatch = candidates.find((tx) => {
+    const normDesc = normalizeText(tx.description);
+    return normDesc === ruleDesc || normDesc.startsWith(`${ruleDesc} — `) || normDesc.startsWith(`${ruleDesc} - `);
+  });
   if (exactMatch) return exactMatch;
 
   // 2ª prioridade: correspondência por palavra/frase inteira (nunca substring parcial no meio de outra palavra)

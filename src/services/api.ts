@@ -63,6 +63,7 @@ export interface RawRecurringRule {
   Ativo?: boolean | string | number;
   ativo?: boolean | string | number;
   start_month?: string | null;
+  notes?: string | null;
 }
 
 interface DbExpense {
@@ -98,10 +99,42 @@ interface DbRecurringRule {
   category_type?: string;
   active: boolean;
   start_month?: string | null;
+  notes?: string | null;
   created_at?: string;
 }
 
 const RECURRING_START_MONTH_LOCAL_KEY = 'finance_recurring_start_month_v1';
+const RECURRING_NOTES_LOCAL_KEY = 'finance_recurring_notes_v1';
+
+function readLocalNotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(RECURRING_NOTES_LOCAL_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalNote(ruleId: string, note?: string | null): void {
+  try {
+    const map = readLocalNotes();
+    const clean = (note || '').trim();
+    if (clean) {
+      map[ruleId] = clean;
+    } else {
+      delete map[ruleId];
+    }
+    localStorage.setItem(RECURRING_NOTES_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // ignora
+  }
+}
+
+function resolveNote(ruleId: string, dbValue?: string | null): string | null {
+  if (dbValue && dbValue.trim()) return dbValue.trim();
+  const local = readLocalNotes()[ruleId];
+  return local && local.trim() ? local.trim() : null;
+}
 
 function readLocalStartMonths(): Record<string, string> {
   try {
@@ -197,6 +230,7 @@ export interface RawBudget {
   Ativo?: boolean | string | number;
   ativo?: boolean | string | number;
   start_month?: string | null;
+  notes?: string | null;
 }
 
 export interface RawAcerto {
@@ -345,8 +379,9 @@ export async function addRecurringRule(
   void token;
   try {
     if (tabName === 'Recorrentes Recebimentos') {
-      // [id, descricao, valorEstimado, diaRecebimento, dono, ativo, startMonth?]
+      // [id, descricao, valorEstimado, diaRecebimento, dono, ativo, startMonth?, notes?]
       const startMonth = typeof rule[6] === 'string' && /^\d{4}-\d{2}$/.test(rule[6]) ? rule[6] : null;
+      const notes = typeof rule[7] === 'string' && rule[7].trim() ? rule[7].trim() : null;
       const baseRow = {
         id: String(rule[0]),
         rule_type: 'income',
@@ -357,10 +392,12 @@ export async function addRecurringRule(
         active: rule[5] !== false && String(rule[5]) !== 'false'
       };
       saveLocalStartMonth(baseRow.id, startMonth);
-      const { error } = await supabase
-        .from('recurring_rules')
-        .insert([startMonth ? { ...baseRow, start_month: startMonth } : baseRow]);
-      if (error && String(error.message || '').includes('start_month')) {
+      saveLocalNote(baseRow.id, notes);
+      const fullRow: Record<string, unknown> = { ...baseRow };
+      if (startMonth) fullRow.start_month = startMonth;
+      if (notes) fullRow.notes = notes;
+      const { error } = await supabase.from('recurring_rules').insert([fullRow]);
+      if (error && (String(error.message || '').includes('start_month') || String(error.message || '').includes('notes'))) {
         const { error: retryErr } = await supabase.from('recurring_rules').insert([baseRow]);
         if (retryErr) throw retryErr;
       } else if (error) {
@@ -369,8 +406,9 @@ export async function addRecurringRule(
       clearApiCache();
       return { success: true };
     } else {
-      // [id, descricao, valorEstimado, diaVencimento, tipo, dono, ativo, startMonth?]
+      // [id, descricao, valorEstimado, diaVencimento, tipo, dono, ativo, startMonth?, notes?]
       const startMonth = typeof rule[7] === 'string' && /^\d{4}-\d{2}$/.test(rule[7]) ? rule[7] : null;
+      const notes = typeof rule[8] === 'string' && rule[8].trim() ? rule[8].trim() : null;
       const baseRow = {
         id: String(rule[0]),
         rule_type: 'expense',
@@ -382,10 +420,12 @@ export async function addRecurringRule(
         active: rule[6] !== false && String(rule[6]) !== 'false'
       };
       saveLocalStartMonth(baseRow.id, startMonth);
-      const { error } = await supabase
-        .from('recurring_rules')
-        .insert([startMonth ? { ...baseRow, start_month: startMonth } : baseRow]);
-      if (error && String(error.message || '').includes('start_month')) {
+      saveLocalNote(baseRow.id, notes);
+      const fullRow: Record<string, unknown> = { ...baseRow };
+      if (startMonth) fullRow.start_month = startMonth;
+      if (notes) fullRow.notes = notes;
+      const { error } = await supabase.from('recurring_rules').insert([fullRow]);
+      if (error && (String(error.message || '').includes('start_month') || String(error.message || '').includes('notes'))) {
         const { error: retryErr } = await supabase.from('recurring_rules').insert([baseRow]);
         if (retryErr) throw retryErr;
       } else if (error) {
@@ -415,6 +455,7 @@ export async function updateRecurringRule(
     category_type?: string;
     active?: boolean;
     start_month?: string | null;
+    notes?: string | null;
   }
 ): Promise<{ success: boolean }> {
   void url;
@@ -423,13 +464,17 @@ export async function updateRecurringRule(
     if ('start_month' in updates) {
       saveLocalStartMonth(ruleId, updates.start_month);
     }
+    if ('notes' in updates) {
+      saveLocalNote(ruleId, updates.notes);
+    }
     const { error } = await supabase
       .from('recurring_rules')
       .update(updates)
       .eq('id', ruleId);
-    if (error && String(error.message || '').includes('start_month')) {
+    if (error && (String(error.message || '').includes('start_month') || String(error.message || '').includes('notes'))) {
       const rest = { ...updates };
-      delete rest.start_month;
+      if (String(error.message || '').includes('start_month')) delete rest.start_month;
+      if (String(error.message || '').includes('notes')) delete rest.notes;
       const { error: retryErr } = await supabase
         .from('recurring_rules')
         .update(rest)
@@ -910,7 +955,8 @@ export async function getMonthData(
         dono: r.owner,
         Ativo: r.active,
         ativo: r.active,
-        start_month: resolveStartMonth(r.id, r.start_month)
+        start_month: resolveStartMonth(r.id, r.start_month),
+        notes: resolveNote(r.id, r.notes)
       }));
 
     const recurringReceivables: RawRecurringRule[] = allRecurring
@@ -928,7 +974,8 @@ export async function getMonthData(
         dono: r.owner,
         Ativo: r.active,
         ativo: r.active,
-        start_month: resolveStartMonth(r.id, r.start_month)
+        start_month: resolveStartMonth(r.id, r.start_month),
+        notes: resolveNote(r.id, r.notes)
       }));
 
     const result = {

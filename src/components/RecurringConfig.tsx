@@ -14,6 +14,7 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
   const [estimatedValue, setEstimatedValue] = useState('');
   const [dueDay, setDueDay] = useState('10');
   const [startMonth, setStartMonth] = useState('');
+  const [notes, setNotes] = useState('');
   const [type, setType] = useState<'Fixo' | 'Variável'>('Fixo');
   const [owner, setOwner] = useState<'Wesley' | 'Luana' | 'Compartilhado'>(
     mode === 'receivable' ? 'Wesley' : 'Compartilhado'
@@ -56,7 +57,7 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
       let tabName: string;
 
       if (mode === 'expense') {
-        // Estrutura: ['ID', 'Descrição', 'Valor Estimado', 'Dia Vencimento', 'Tipo', 'Dono', 'Ativo', 'startMonth']
+        // Estrutura: ['ID', 'Descrição', 'Valor Estimado', 'Dia Vencimento', 'Tipo', 'Dono', 'Ativo', 'startMonth', 'notes']
         rule = [
           id,
           description.trim(),
@@ -65,11 +66,12 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
           type,
           owner,
           true, // ativo
-          startMonth || null
+          startMonth || null,
+          notes.trim() || null
         ];
         tabName = 'Recorrentes';
       } else {
-        // Estrutura: ['ID', 'Descrição', 'Valor Estimado', 'Dia Recebimento', 'Dono', 'Ativo', 'startMonth']
+        // Estrutura: ['ID', 'Descrição', 'Valor Estimado', 'Dia Recebimento', 'Dono', 'Ativo', 'startMonth', 'notes']
         rule = [
           id,
           description.trim(),
@@ -77,7 +79,8 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
           dayNum,
           owner === 'Compartilhado' ? 'Wesley' : owner,
           true, // ativo
-          startMonth || null
+          startMonth || null,
+          notes.trim() || null
         ];
         tabName = 'Recorrentes Recebimentos';
       }
@@ -89,6 +92,7 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
       setEstimatedValue('');
       setDueDay('10');
       setStartMonth('');
+      setNotes('');
       setType('Fixo');
       if (mode === 'receivable') {
         setOwner('Wesley');
@@ -248,6 +252,19 @@ export const RecurringConfig: React.FC<RecurringConfigProps> = ({ url, token, on
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
             Ex.: selecione <strong>2027-02</strong> se a assinatura só começa a cobrar em Fevereiro. Deixe vazio para todos os meses.
           </span>
+        </div>
+
+        {/* Observação / Detalhe (opcional) */}
+        <div className="form-group" style={{ gridColumn: 'span 2' }}>
+          <label className="form-label">Observação / Detalhe (opcional)</label>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Ex: Parcela recebida da mãe (12x), controle de parcelas..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            disabled={submitting}
+          />
         </div>
 
         {/* Botão de Envio */}

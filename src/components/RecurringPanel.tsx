@@ -60,6 +60,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const [confirmValue, setConfirmValue] = useState('');
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmDescription, setConfirmDescription] = useState('');
+  const [confirmNote, setConfirmNote] = useState('');
   const [confirmPaymentMethod, setConfirmPaymentMethod] = useState<string>('Pix');
   const [creditCards, setCreditCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
   const [confirming, setConfirming] = useState(false);
@@ -81,6 +82,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const [editEstimatedValue, setEditEstimatedValue] = useState('');
   const [editDueDay, setEditDueDay] = useState('10');
   const [editStartMonth, setEditStartMonth] = useState('');
+  const [editNotes, setEditNotes] = useState('');
   const [editType, setEditType] = useState<'Fixo' | 'Variável'>('Fixo');
   const [editOwner, setEditOwner] = useState<'Wesley' | 'Luana' | 'Compartilhado'>('Compartilhado');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -144,6 +146,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     setShowConfirmModal(rule);
     setConfirmValue(String(rule.ValorEstimado || rule['Valor Estimado'] || ''));
     setConfirmDescription(rule.Descrição || rule.desc || '');
+    setConfirmNote(rule.notes || '');
     setConfirmDate(`${year}-${monthStr}-${dayStr}`);
     setConfirmPaymentMethod('Pix');
   };
@@ -172,12 +175,15 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         : `Recebimentos [${targetUser}]`;
       const isReserveRule = /guardar|reserva|invest/i.test(confirmDescription);
       const ruleTag = recurringType === 'expense' && isReserveRule ? 'Investimentos' : 'Recorrentes';
+      const finalDescription = confirmNote.trim()
+        ? `${confirmDescription.trim()} — ${confirmNote.trim()}`
+        : confirmDescription.trim();
 
       const row = recurringType === 'expense'
         ? [
             id,
             confirmDate,
-            confirmDescription,
+            finalDescription,
             parsedValue,
             ruleTag,
             isShared,
@@ -187,7 +193,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         : [
             id,
             confirmDate,
-            confirmDescription,
+            finalDescription,
             parsedValue,
             ruleTag
           ];
@@ -213,6 +219,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     const day = rule.DiaVencimento || rule['Dia Vencimento'] || rule.DiaRecebimento || rule['Dia Recebimento'] || 10;
     setEditDueDay(String(day));
     setEditStartMonth(rule.start_month || '');
+    setEditNotes(rule.notes || '');
     setEditType((rule.Tipo || rule.tipo) === 'Variável' ? 'Variável' : 'Fixo');
     const defaultOwner = recurringType === 'receivable' ? 'Wesley' : 'Compartilhado';
     setEditOwner((rule.Dono || rule.dono || defaultOwner) as 'Wesley' | 'Luana' | 'Compartilhado');
@@ -248,7 +255,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         due_day: dayNum,
         owner: editOwner,
         category_type: editType,
-        start_month: editStartMonth || null
+        start_month: editStartMonth || null,
+        notes: editNotes.trim() || null
       });
 
       setShowEditModal(null);
@@ -406,6 +414,11 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                       <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                         {recurringType === 'expense' ? 'Vence dia' : 'Recebe dia'} {dayVal} {recurringType === 'expense' && isVar && <span style={{ color: 'var(--color-warning)' }}>(Variável)</span>}
                       </span>
+                      {rule.notes && (
+                        <span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px', fontStyle: 'italic' }}>
+                          {rule.notes}
+                        </span>
+                      )}
                     </div>
 
                     <div className="recurring-row-actions">
@@ -754,6 +767,21 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
               </div>
 
               <div className="form-group">
+                <label className="form-label">Observação / Parcela do mês (opcional)</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Ex: Parcela 03/12, Pix da mãe..."
+                  value={confirmNote}
+                  onChange={(e) => setConfirmNote(e.target.value)}
+                  disabled={confirming}
+                />
+                <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  Fica salvo junto ao lançamento no Extrato e em {recurringType === 'expense' ? 'Pagas' : 'Recebidos'}.
+                </span>
+              </div>
+
+              <div className="form-group">
                 <label className="form-label">
                   {recurringType === 'expense' ? 'Valor Real Pago (R$)' : 'Valor Real Recebido (R$)'}
                 </label>
@@ -946,6 +974,18 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                 <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                   Meses anteriores a este não mostrarão nem somarão esta conta.
                 </span>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Observação / Detalhe da regra (opcional)</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Ex: Parcela recebida da mãe (12x)..."
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  disabled={savingEdit}
+                />
               </div>
 
               <div className="form-group">
