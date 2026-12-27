@@ -3,6 +3,7 @@ import { getMonthData } from '../services/api';
 import type { RawExpense, RawRecurringRule } from '../services/api';
 import type { AppTab } from '../App';
 import { LoadingState } from './LoadingState';
+import { findMatchingTransactionForRule } from '../utils/recurringMatch';
 import {
   TrendingUp,
   TrendingDown,
@@ -127,7 +128,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         dateStr,
         paymentMethod: meioPagamento,
         paidBy,
-        listOwner
+        listOwner,
+        installmentGroupId: String(exp['ID Parcelamento'] || '')
       };
     });
   };
@@ -176,12 +178,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   // Recorrentes pendentes
   const matchedExpenseIds = new Set<string>();
   const pendingExpensesList = (data?.recurring || []).filter((rule) => {
-    const ruleDesc = (rule.Descrição || rule.desc || '').toLowerCase().trim();
-    if (!ruleDesc) return true;
-    const matched = allExpenses.find((exp) => {
-      if (matchedExpenseIds.has(exp.id)) return false;
-      return exp.description.toLowerCase().trim().includes(ruleDesc);
-    });
+    const matched = findMatchingTransactionForRule(rule, allExpenses, matchedExpenseIds);
     if (matched) {
       matchedExpenseIds.add(matched.id);
       return false;
@@ -196,12 +193,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const matchedReceivableIds = new Set<string>();
   const pendingReceivablesList = (data?.recurringReceivables || []).filter((rule) => {
-    const ruleDesc = (rule.Descrição || rule.desc || '').toLowerCase().trim();
-    if (!ruleDesc) return true;
-    const matched = allReceivablesList.find((rec) => {
-      if (matchedReceivableIds.has(rec.id)) return false;
-      return rec.description.toLowerCase().trim().includes(ruleDesc);
-    });
+    const matched = findMatchingTransactionForRule(rule, allReceivablesList, matchedReceivableIds);
     if (matched) {
       matchedReceivableIds.add(matched.id);
       return false;

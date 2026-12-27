@@ -10,6 +10,7 @@ import {
 } from '../services/api';
 import type { RawExpense, RawRecurringRule, CreditCardItem } from '../services/api';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
+import { findMatchingTransactionForRule, rawExpenseToMatchable } from '../utils/recurringMatch';
 import { RecurringConfig } from './RecurringConfig';
 import { LoadingState } from './LoadingState';
 import { Calendar, Check, AlertCircle, ChevronLeft, ChevronRight, Settings, Pencil, Trash2 } from 'lucide-react';
@@ -290,63 +291,40 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const matchedExpenseIds = new Set<string>();
   const matchedReceivableIds = new Set<string>();
 
+  const matchableExpenses = allExpenses.map((exp) => ({
+    ...rawExpenseToMatchable(exp),
+    raw: exp
+  }));
+  const matchableReceivables = allReceivables.map((rec) => ({
+    ...rawExpenseToMatchable(rec),
+    raw: rec
+  }));
+
   const conciliatedRules = recurringType === 'expense'
     ? (data?.recurring || []).map(rule => {
-        const ruleDesc = (rule.Descrição || rule.desc || '').toLowerCase().trim();
-        if (!ruleDesc) {
-          return {
-            rule,
-            isPaid: false,
-            expense: undefined
-          };
-        }
-        
-        // Find matching transaction
-        const matchedExpense = allExpenses.find(exp => {
-          const expId = exp.ID || exp.id || '';
-          if (matchedExpenseIds.has(expId)) return false;
-          
-          const expDesc = (exp.Descrição || exp.desc || '').toLowerCase().trim();
-          return expDesc.includes(ruleDesc);
-        });
+        const matched = findMatchingTransactionForRule(rule, matchableExpenses, matchedExpenseIds);
 
-        if (matchedExpense) {
-          matchedExpenseIds.add(matchedExpense.ID || matchedExpense.id || '');
+        if (matched) {
+          matchedExpenseIds.add(matched.id);
         }
 
         return {
           rule,
-          isPaid: !!matchedExpense,
-          expense: matchedExpense
+          isPaid: !!matched,
+          expense: matched?.raw
         };
       })
     : (data?.recurringReceivables || []).map(rule => {
-        const ruleDesc = (rule.Descrição || rule.desc || '').toLowerCase().trim();
-        if (!ruleDesc) {
-          return {
-            rule,
-            isPaid: false,
-            expense: undefined
-          };
-        }
-        
-        // Find matching transaction
-        const matchedReceivable = allReceivables.find(rec => {
-          const recId = rec.ID || rec.id || '';
-          if (matchedReceivableIds.has(recId)) return false;
-          
-          const recDesc = (rec.Descrição || rec.desc || '').toLowerCase().trim();
-          return recDesc.includes(ruleDesc);
-        });
+        const matched = findMatchingTransactionForRule(rule, matchableReceivables, matchedReceivableIds);
 
-        if (matchedReceivable) {
-          matchedReceivableIds.add(matchedReceivable.ID || matchedReceivable.id || '');
+        if (matched) {
+          matchedReceivableIds.add(matched.id);
         }
 
         return {
           rule,
-          isPaid: !!matchedReceivable,
-          expense: matchedReceivable
+          isPaid: !!matched,
+          expense: matched?.raw
         };
       });
 
@@ -471,14 +449,23 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                 const dateStr = typeof dateValRaw === 'string' ? dateValRaw : (dateValRaw instanceof Date ? dateValRaw.toISOString() : '');
                 const formattedDate = dateStr ? dateStr.split('T')[0].split('-').reverse().join('/') : 'Data desconhecida';
 
+                const matchedDesc = expense ? String(expense.Descrição || expense.desc || '').trim() : '';
+                const ruleTitle = String(rule.Descrição || rule.desc || '').trim();
+                const showMatchedRef = matchedDesc && matchedDesc.toLowerCase() !== ruleTitle.toLowerCase();
+
                 return (
                   <div key={rule.ID || rule.id} className="recurring-row" style={{ opacity: 0.85 }}>
                     <div style={{ textAlign: 'left', minWidth: 0 }}>
                       <strong style={{ display: 'block', color: 'var(--text-muted)', textDecoration: 'line-through', wordBreak: 'break-word' }}>
-                        {rule.Descrição || rule.desc}
+                        {ruleTitle}
                       </strong>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                         <Check size={12} /> {recurringType === 'expense' ? 'Pago em' : 'Recebido em'} {formattedDate}
+                        {showMatchedRef && (
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
+                            · {matchedDesc}
+                          </span>
+                        )}
                       </span>
                     </div>
 
