@@ -62,6 +62,7 @@ export interface RawRecurringRule {
   dono?: string;
   Ativo?: boolean | string | number;
   ativo?: boolean | string | number;
+  start_month?: string | null;
 }
 
 interface DbExpense {
@@ -96,7 +97,39 @@ interface DbRecurringRule {
   owner: string;
   category_type?: string;
   active: boolean;
+  start_month?: string | null;
   created_at?: string;
+}
+
+const RECURRING_START_MONTH_LOCAL_KEY = 'finance_recurring_start_month_v1';
+
+function readLocalStartMonths(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(RECURRING_START_MONTH_LOCAL_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalStartMonth(ruleId: string, startMonth?: string | null): void {
+  try {
+    const map = readLocalStartMonths();
+    if (startMonth && /^\d{4}-\d{2}$/.test(startMonth)) {
+      map[ruleId] = startMonth;
+    } else {
+      delete map[ruleId];
+    }
+    localStorage.setItem(RECURRING_START_MONTH_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // ignora
+  }
+}
+
+function resolveStartMonth(ruleId: string, dbValue?: string | null): string | null {
+  if (dbValue && /^\d{4}-\d{2}$/.test(dbValue)) return dbValue;
+  const local = readLocalStartMonths()[ruleId];
+  return local && /^\d{4}-\d{2}$/.test(local) ? local : null;
 }
 
 export interface CategoryItem {
@@ -163,6 +196,7 @@ export interface RawBudget {
   dono?: string;
   Ativo?: boolean | string | number;
   ativo?: boolean | string | number;
+  start_month?: string | null;
 }
 
 export interface RawAcerto {
@@ -311,8 +345,9 @@ export async function addRecurringRule(
   void token;
   try {
     if (tabName === 'Recorrentes Recebimentos') {
-      // [id, descricao, valorEstimado, diaRecebimento, dono, ativo]
-      const row = {
+      // [id, descricao, valorEstimado, diaRecebimento, dono, ativo, startMonth?]
+      const startMonth = typeof rule[6] === 'string' && /^\d{4}-\d{2}$/.test(rule[6]) ? rule[6] : null;
+      const baseRow = {
         id: String(rule[0]),
         rule_type: 'income',
         description: String(rule[1]),
@@ -321,13 +356,22 @@ export async function addRecurringRule(
         owner: String(rule[4] || 'Wesley'),
         active: rule[5] !== false && String(rule[5]) !== 'false'
       };
-      const { error } = await supabase.from('recurring_rules').insert([row]);
-      if (error) throw error;
+      saveLocalStartMonth(baseRow.id, startMonth);
+      const { error } = await supabase
+        .from('recurring_rules')
+        .insert([startMonth ? { ...baseRow, start_month: startMonth } : baseRow]);
+      if (error && String(error.message || '').includes('start_month')) {
+        const { error: retryErr } = await supabase.from('recurring_rules').insert([baseRow]);
+        if (retryErr) throw retryErr;
+      } else if (error) {
+        throw error;
+      }
       clearApiCache();
       return { success: true };
     } else {
-      // [id, descricao, valorEstimado, diaVencimento, tipo, dono, ativo]
-      const row = {
+      // [id, descricao, valorEstimado, diaVencimento, tipo, dono, ativo, startMonth?]
+      const startMonth = typeof rule[7] === 'string' && /^\d{4}-\d{2}$/.test(rule[7]) ? rule[7] : null;
+      const baseRow = {
         id: String(rule[0]),
         rule_type: 'expense',
         description: String(rule[1]),
@@ -337,8 +381,16 @@ export async function addRecurringRule(
         owner: String(rule[5] || 'Compartilhado'),
         active: rule[6] !== false && String(rule[6]) !== 'false'
       };
-      const { error } = await supabase.from('recurring_rules').insert([row]);
-      if (error) throw error;
+      saveLocalStartMonth(baseRow.id, startMonth);
+      const { error } = await supabase
+        .from('recurring_rules')
+        .insert([startMonth ? { ...baseRow, start_month: startMonth } : baseRow]);
+      if (error && String(error.message || '').includes('start_month')) {
+        const { error: retryErr } = await supabase.from('recurring_rules').insert([baseRow]);
+        if (retryErr) throw retryErr;
+      } else if (error) {
+        throw error;
+      }
       clearApiCache();
       return { success: true };
     }
@@ -362,16 +414,30 @@ export async function updateRecurringRule(
     owner?: string;
     category_type?: string;
     active?: boolean;
+    start_month?: string | null;
   }
 ): Promise<{ success: boolean }> {
   void url;
   void token;
   try {
+    if ('start_month' in updates) {
+      saveLocalStartMonth(ruleId, updates.start_month);
+    }
     const { error } = await supabase
       .from('recurring_rules')
       .update(updates)
       .eq('id', ruleId);
-    if (error) throw error;
+    if (error && String(error.message || '').includes('start_month')) {
+      const rest = { ...updates };
+      delete rest.start_month;
+      const { error: retryErr } = await supabase
+        .from('recurring_rules')
+        .update(rest)
+        .eq('id', ruleId);
+      if (retryErr) throw retryErr;
+    } else if (error) {
+      throw error;
+    }
     clearApiCache();
     return { success: true };
   } catch (error) {
@@ -786,7 +852,10 @@ export async function getMonthData(
       return e.date >= startDate && e.date <= endDate;
     });
     const allIncomes = (incomesRes.data || []) as DbIncome[];
-    const allRecurring = (recurringRes.data || []) as DbRecurringRule[];
+    const allRecurring = ((recurringRes.data || []) as DbRecurringRule[]).filter((r) => {
+      const effectiveStart = resolveStartMonth(r.id, r.start_month);
+      return !effectiveStart || month >= effectiveStart;
+    });
 
     const mapExpenseToRaw = (e: DbExpense | DbIncome): RawExpense => {
       const exp = e as DbExpense;
@@ -840,7 +909,8 @@ export async function getMonthData(
         Dono: r.owner,
         dono: r.owner,
         Ativo: r.active,
-        ativo: r.active
+        ativo: r.active,
+        start_month: resolveStartMonth(r.id, r.start_month)
       }));
 
     const recurringReceivables: RawRecurringRule[] = allRecurring
@@ -857,7 +927,8 @@ export async function getMonthData(
         Dono: r.owner,
         dono: r.owner,
         Ativo: r.active,
-        ativo: r.active
+        ativo: r.active,
+        start_month: resolveStartMonth(r.id, r.start_month)
       }));
 
     const result = {

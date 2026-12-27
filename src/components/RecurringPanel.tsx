@@ -80,6 +80,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const [editDescription, setEditDescription] = useState('');
   const [editEstimatedValue, setEditEstimatedValue] = useState('');
   const [editDueDay, setEditDueDay] = useState('10');
+  const [editStartMonth, setEditStartMonth] = useState('');
   const [editType, setEditType] = useState<'Fixo' | 'Variável'>('Fixo');
   const [editOwner, setEditOwner] = useState<'Wesley' | 'Luana' | 'Compartilhado'>('Compartilhado');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -211,6 +212,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     setEditEstimatedValue(String(val || ''));
     const day = rule.DiaVencimento || rule['Dia Vencimento'] || rule.DiaRecebimento || rule['Dia Recebimento'] || 10;
     setEditDueDay(String(day));
+    setEditStartMonth(rule.start_month || '');
     setEditType((rule.Tipo || rule.tipo) === 'Variável' ? 'Variável' : 'Fixo');
     const defaultOwner = recurringType === 'receivable' ? 'Wesley' : 'Compartilhado';
     setEditOwner((rule.Dono || rule.dono || defaultOwner) as 'Wesley' | 'Luana' | 'Compartilhado');
@@ -245,7 +247,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         estimated_value: valNum,
         due_day: dayNum,
         owner: editOwner,
-        category_type: editType
+        category_type: editType,
+        start_month: editStartMonth || null
       });
 
       setShowEditModal(null);
@@ -914,6 +917,35 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                   disabled={savingEdit}
                   required
                 />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Começa a partir do mês (opcional)</label>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="month"
+                    min="2027-01"
+                    className="form-control"
+                    value={editStartMonth}
+                    onChange={(e) => setEditStartMonth(e.target.value)}
+                    disabled={savingEdit}
+                    style={{ flex: 1 }}
+                  />
+                  {editStartMonth && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setEditStartMonth('')}
+                      disabled={savingEdit}
+                      style={{ width: 'auto', padding: '8px 10px', fontSize: '0.78rem' }}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Meses anteriores a este não mostrarão nem somarão esta conta.
+                </span>
               </div>
 
               <div className="form-group">
