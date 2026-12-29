@@ -70,7 +70,7 @@ export interface PaymentRecord {
 /** Fatura de cartão ou lançamento avulso que precisa ser confirmado quando for pago. */
 export interface Bill {
   id: string;
-  kind: 'invoice' | 'expense' | 'transfer';
+  kind: 'invoice' | 'expense';
   /** Lançamentos cobertos por este pagamento */
   expenseIds: string[];
   description: string;

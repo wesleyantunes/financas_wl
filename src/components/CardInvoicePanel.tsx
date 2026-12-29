@@ -15,11 +15,10 @@ import {
   getPayments,
   confirmPayment,
   undoPayment,
-  invoicePaymentId,
-  transferPaymentId
+  invoicePaymentId
 } from '../services/api';
 import type { PaymentRecord, RawExpense, CreditCardItem } from '../services/api';
-import { addMonths, getInvoiceCycleRange, getInvoiceDueMonthForPurchase, getLuanaShare, toYMD } from '../utils/cardBilling';
+import { addMonths, getInvoiceCycleRange, getInvoiceDueMonthForPurchase, toYMD } from '../utils/cardBilling';
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
@@ -97,36 +96,6 @@ const formatBRL = (val: number) =>
 
 const getCardMethods = (card: CreditCardItem): string[] =>
   card.has_additional_luana ? [card.payment_method, 'Cartão Luana'] : [card.payment_method];
-
-const toBR = (ymd: string) => ymd.split('-').reverse().join('/');
-
-const PaymentStrip: React.FC<{
-  title: string;
-  detail: string;
-  done: boolean;
-  confirmLabel: string;
-  disabled: boolean;
-  onToggle: () => void;
-}> = ({ title, detail, done, confirmLabel, disabled, onToggle }) => (
-  <div className="recurring-row" style={{ background: done ? 'var(--color-success-soft)' : 'var(--color-warning-soft)' }}>
-    <div style={{ minWidth: 0 }}>
-      <strong style={{ display: 'block', color: 'var(--text-title)' }}>{title}</strong>
-      <span style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{detail}</span>
-    </div>
-    <div className="recurring-row-actions">
-      <button
-        type="button"
-        className={`btn ${done ? 'btn-secondary' : 'btn-primary'}`}
-        onClick={onToggle}
-        disabled={disabled}
-        aria-label={done ? `Desfazer: ${title}` : confirmLabel}
-        style={{ width: 'auto', padding: '9px 16px', fontSize: '0.88rem' }}
-      >
-        {done ? 'Desfazer' : confirmLabel}
-      </button>
-    </div>
-  </div>
-);
 
 export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   url,
@@ -281,9 +250,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           return [card.id, combined] as const;
         })
       );
-      const payments = await getPayments(
-        activeCards.flatMap((card) => [invoicePaymentId(card.id, selectedMonth), transferPaymentId(card.id, selectedMonth)])
-      );
+      const payments = await getPayments(activeCards.map((card) => invoicePaymentId(card.id, selectedMonth)));
 
       if (isCurrent()) setWallet({ month: selectedMonth, invoices: Object.fromEntries(results), payments });
     } catch (err) {
@@ -306,17 +273,27 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const invoiceId = invoicePaymentId(selectedCard.id, selectedMonth);
   const invoicePayment = wallet?.payments.get(invoiceId);
 
-  const transferId = transferPaymentId(selectedCard.id, selectedMonth);
-  const transferPayment = wallet?.payments.get(transferId);
-
-  const savePayment = async (action: () => Promise<void>, message: string) => {
+  const handleConfirmInvoice = async (total: number) => {
     setPaying(true);
     try {
-      await action();
-      notify.success(message);
+      await confirmPayment(invoiceId, total);
+      notify.success(`Fatura ${selectedCard.name}: pagamento confirmado!`);
       await fetchWalletData();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Não foi possível salvar a confirmação.');
+      notify.error(err instanceof Error ? err.message : 'Não foi possível salvar o pagamento.');
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleUndoInvoice = async () => {
+    setPaying(true);
+    try {
+      await undoPayment(invoiceId);
+      notify.success(`Fatura ${selectedCard.name} voltou para pendente.`);
+      await fetchWalletData();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Não foi possível desfazer o pagamento.');
     } finally {
       setPaying(false);
     }
@@ -626,12 +603,6 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     .reduce((acc, c) => acc + c.value, 0);
   const sharedSpent = expenses.filter((e) => e.isShared).reduce((acc, c) => acc + c.value, 0);
 
-  const luanaShare = getLuanaShare(expenses.map((e) => ({
-    value: e.value,
-    isShared: e.isShared,
-    isLuana: e.paymentMethod === 'Cartão Luana' || e.owner === 'Luana'
-  })));
-
   const cycleInfo = getInvoiceCycleRange(
     selectedMonth,
     selectedCard.closing_day,
@@ -831,42 +802,33 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         )}
       </div>
 
-      {/* Pagamento da fatura e repasse da Luana */}
+      {/* Pagamento da fatura */}
       {(totalInvoice > 0 || invoicePayment) && (
-        <PaymentStrip
-          title={invoicePayment ? `Fatura paga em ${toBR(invoicePayment.paid_at)}` : 'Fatura ainda não paga'}
-          detail={
-            !invoicePayment
-              ? `${formatBRL(totalInvoice)}, vence em ${cycleInfo.dueDateFormatted}`
-              : Math.abs(totalInvoice - invoicePayment.amount) < 0.01
-                ? formatBRL(invoicePayment.amount)
-                : `Você confirmou ${formatBRL(invoicePayment.amount)}, mas a fatura agora soma ${formatBRL(totalInvoice)}`
-          }
-          done={Boolean(invoicePayment)}
-          confirmLabel="Confirmar pagamento"
-          disabled={paying}
-          onToggle={() => void (invoicePayment
-            ? savePayment(() => undoPayment(invoiceId), `Fatura ${selectedCard.name} voltou para pendente.`)
-            : savePayment(() => confirmPayment(invoiceId, totalInvoice), `Fatura ${selectedCard.name}: pagamento confirmado!`))}
-        />
-      )}
-      {selectedCard.owner === 'Wesley' && (luanaShare > 0 || transferPayment) && (
-        <PaymentStrip
-          title={transferPayment ? `Luana transferiu em ${toBR(transferPayment.paid_at)}` : 'Luana ainda não transferiu'}
-          detail={
-            !transferPayment
-              ? `${formatBRL(luanaShare)}${sharedSpent !== 0 ? `: ${formatBRL(luanaShare - sharedSpent / 2)} dela + ${formatBRL(sharedSpent / 2)} de metade do compartilhado` : ''}`
-              : Math.abs(luanaShare - transferPayment.amount) < 0.01
-                ? formatBRL(transferPayment.amount)
-                : `Você confirmou ${formatBRL(transferPayment.amount)}, mas a parte dela agora é ${formatBRL(luanaShare)}`
-          }
-          done={Boolean(transferPayment)}
-          confirmLabel="Confirmar recebimento"
-          disabled={paying}
-          onToggle={() => void (transferPayment
-            ? savePayment(() => undoPayment(transferId), 'Transferência da Luana voltou para pendente.')
-            : savePayment(() => confirmPayment(transferId, luanaShare), 'Transferência da Luana confirmada!'))}
-        />
+        <div className="recurring-row" style={{ background: invoicePayment ? 'var(--color-success-soft)' : 'var(--color-warning-soft)' }}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', color: 'var(--text-title)' }}>
+              {invoicePayment ? `Fatura paga em ${invoicePayment.paid_at.split('-').reverse().join('/')}` : 'Fatura ainda não paga'}
+            </strong>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>
+              {!invoicePayment
+                ? `${formatBRL(totalInvoice)}, vence em ${cycleInfo.dueDateFormatted}`
+                : Math.abs(totalInvoice - invoicePayment.amount) < 0.01
+                  ? formatBRL(invoicePayment.amount)
+                  : `Você confirmou ${formatBRL(invoicePayment.amount)}, mas a fatura agora soma ${formatBRL(totalInvoice)}`}
+            </span>
+          </div>
+          <div className="recurring-row-actions">
+            <button
+              type="button"
+              className={`btn ${invoicePayment ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={() => void (invoicePayment ? handleUndoInvoice() : handleConfirmInvoice(totalInvoice))}
+              disabled={paying}
+              style={{ width: 'auto', padding: '9px 16px', fontSize: '0.88rem' }}
+            >
+              {invoicePayment ? 'Desfazer' : 'Confirmar pagamento'}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* KPIs do Cartão Selecionado */}

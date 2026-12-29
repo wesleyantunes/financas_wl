@@ -1,7 +1,7 @@
 // Cálculo das pendências do mês. Usado pelo app e por api/lembretes.ts, por isso não depende
 // de navegador nem de Supabase, e os imports levam a extensão .js que o Node exige.
 import type { Bill, CreditCardItem, RawRecurringRule } from '../types.js';
-import { getInvoiceCycleRange, getLuanaShare, isCardPaymentMethod, toYMD } from './cardBilling.js';
+import { getInvoiceCycleRange, isCardPaymentMethod, toYMD } from './cardBilling.js';
 import { findMatchingTransactionForRule } from './recurringMatch.js';
 
 export interface DbExpense {
@@ -23,7 +23,6 @@ export type UnresolvedBill = Omit<Bill, 'payment'>;
 export const MIN_MONTH = '2027-01';
 
 export const invoicePaymentId = (cardId: string, month: string) => `invoice:${cardId}:${month}`;
-export const transferPaymentId = (cardId: string, month: string) => `transfer:${cardId}:${month}`;
 
 const lastDayOf = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -71,7 +70,7 @@ export function buildBills(
   month: string,
   monthExpenses: DbExpense[],
   cards: CreditCardItem[]
-): { bills: UnresolvedBill[]; transfers: UnresolvedBill[] } {
+): UnresolvedBill[] {
   const invoices = new Map<CreditCardItem, DbExpense[]>();
   monthExpenses.forEach((e) => {
     if (!isCardPaymentMethod(e.payment_method)) return;
@@ -79,7 +78,7 @@ export function buildBills(
     invoices.set(card, [...(invoices.get(card) || []), e]);
   });
 
-  const bills: UnresolvedBill[] = [
+  return [
     ...Array.from(invoices, ([card, items]) => ({
       id: invoicePaymentId(card.id, month),
       kind: 'invoice' as const,
@@ -99,25 +98,6 @@ export function buildBills(
       owner: e.is_shared ? ('Compartilhado' as const) : (e.user_owner as 'Wesley' | 'Luana')
     }))
   ];
-
-  const transfers: UnresolvedBill[] = Array.from(invoices)
-    .filter(([card]) => card.owner === 'Wesley')
-    .map(([card, items]) => ({
-      id: transferPaymentId(card.id, month),
-      kind: 'transfer' as const,
-      expenseIds: [],
-      description: `Parte da Luana na fatura ${card.name}`,
-      value: getLuanaShare(items.map((e) => ({
-        value: Number(e.value),
-        isShared: e.is_shared,
-        isLuana: e.payment_method === 'Cartão Luana' || e.user_owner === 'Luana'
-      }))),
-      dueDate: cardRange(card, month).dueDate,
-      owner: 'Wesley' as const
-    }))
-    .filter((transfer) => transfer.value > 0);
-
-  return { bills, transfers };
 }
 
 /** Conta a pagar ainda não confirmada. */

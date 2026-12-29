@@ -7,10 +7,9 @@ import {
   getReminderMonths,
   invoicePaymentId,
   listDueItems,
-  selectMonthExpenses,
-  transferPaymentId
+  selectMonthExpenses
 } from '../utils/bills';
-import type { DbExpense, DueItem, UnresolvedBill } from '../utils/bills';
+import type { DbExpense, DueItem } from '../utils/bills';
 import { rawExpenseToMatchable } from '../utils/recurringMatch';
 import type { Bill, CreditCardItem, PaymentRecord, RawExpense, RawRecurringRule } from '../types';
 
@@ -169,7 +168,7 @@ function resolveStartMonth(ruleId: string, dbValue?: string | null): string | nu
   return local && /^\d{4}-\d{2}$/.test(local) ? local : null;
 }
 
-export { invoicePaymentId, transferPaymentId };
+export { invoicePaymentId };
 
 const isMissingTable = (error: { code?: string }) => error.code === 'PGRST205' || error.code === '42P01';
 
@@ -925,8 +924,6 @@ export async function getMonthData(
   wesleyReceivables: RawExpense[];
   luanaReceivables: RawExpense[];
   bills: Bill[];
-  /** Repasses da Luana pelas faturas que o Wesley paga */
-  transfers: Bill[];
 }> {
   void url;
   void token;
@@ -940,7 +937,6 @@ export async function getMonthData(
     wesleyReceivables: RawExpense[];
     luanaReceivables: RawExpense[];
     bills: Bill[];
-    transfers: Bill[];
   }>(cacheKey);
   if (cached) return cached;
 
@@ -1063,13 +1059,11 @@ export async function getMonthData(
         skipped_months: resolveSkippedMonths(r.id, r.skipped_months)
       }));
 
-    const { bills: unresolvedBills, transfers: unresolvedTransfers } = buildBills(month, allExpenses, cards);
-    const payments = await getPayments([...unresolvedBills, ...unresolvedTransfers].map((bill) => bill.id));
-    const resolve = (list: UnresolvedBill[]): Bill[] => list
+    const unresolvedBills = buildBills(month, allExpenses, cards);
+    const payments = await getPayments(unresolvedBills.map((bill) => bill.id));
+    const bills: Bill[] = unresolvedBills
       .map((bill) => ({ ...bill, payment: payments.get(bill.id) || null }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    const bills = resolve(unresolvedBills);
-    const transfers = resolve(unresolvedTransfers);
 
     const result = {
       success: true,
@@ -1079,8 +1073,7 @@ export async function getMonthData(
       luanaExpenses,
       wesleyReceivables,
       luanaReceivables,
-      bills,
-      transfers
+      bills
     };
     setCached(cacheKey, result);
     return result;

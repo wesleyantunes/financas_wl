@@ -68,7 +68,7 @@ async function getDueItems(db: Db, today: string): Promise<DueItem[]> {
       await db.from('expenses').select('*').gte('date', queryStart).lte('date', queryEnd).order('date', { ascending: false })
     );
     const expenses = selectMonthExpenses(rows, month, cards);
-    const { bills } = buildBills(month, expenses, cards);
+    const bills = buildBills(month, expenses, cards);
     const payments = bills.length === 0 ? [] : unwrap<PaymentRecord[]>(
       await db.from('payments').select('id, paid_at, amount').in('id', bills.map((bill) => bill.id))
     );
