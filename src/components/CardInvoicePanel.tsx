@@ -25,6 +25,7 @@ import { parseTags, serializeTags } from '../utils/tags';
 import { Calendar, CreditCard, Users, User, Trash2, Edit2, AlertCircle, Plus, Minus, X, Tag as TagIcon, FileText, Wifi, Settings2, Check } from 'lucide-react';
 import { notify } from '../utils/notify';
 import { Segmented } from './Segmented';
+import { useLatestRequest } from '../utils/useLatestRequest';
 
 interface CardInvoicePanelProps {
   url: string;
@@ -33,6 +34,15 @@ interface CardInvoicePanelProps {
   selectedMonth?: string;
   onMonthChange?: (month: string) => void;
 }
+
+/** Faturas de todos os cartões em um mês, publicadas juntas para nunca exibir um total parcial. */
+interface WalletData {
+  month: string;
+  invoices: Record<string, NormalizedExpense[]>;
+  payments: Map<string, PaymentRecord>;
+}
+
+const sumValues = (list: NormalizedExpense[]) => list.reduce((acc, item) => acc + item.value, 0);
 
 interface NormalizedExpense {
   id: string;
@@ -100,17 +110,15 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const selectedMonth = controlledMonth || internalMonth;
 
   // Cartões (Wallet)
-  const [cards, setCards] = useState<CreditCardItem[]>(DEFAULT_CREDIT_CARDS);
+  // null até os cartões cadastrados chegarem: calcular antes disso atribuiria tudo ao cartão padrão
+  const [cards, setCards] = useState<CreditCardItem[] | null>(null);
   const [cardsFallback, setCardsFallback] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string>(DEFAULT_CREDIT_CARDS[0].id);
-  const [cardTotals, setCardTotals] = useState<Record<string, number>>({});
-  const [payments, setPayments] = useState<Map<string, PaymentRecord>>(new Map());
+  const [wallet, setWallet] = useState<WalletData | null>(null);
   const [paying, setPaying] = useState(false);
 
   // Transações do cartão selecionado
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [expenses, setExpenses] = useState<NormalizedExpense[]>([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
 
   // Form nova compra / crédito
@@ -155,7 +163,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [savingCard, setSavingCard] = useState(false);
   const [cardModalError, setCardModalError] = useState('');
 
-  const activeCards = useMemo(() => cards.filter((c) => c.active), [cards]);
+  const activeCards = useMemo(() => (cards || []).filter((c) => c.active), [cards]);
   const selectedCard = useMemo(
     () => activeCards.find((c) => c.id === selectedCardId) || activeCards[0] || DEFAULT_CREDIT_CARDS[0],
     [activeCards, selectedCardId]
@@ -191,9 +199,11 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   }, [loadCardsAndTags]);
 
   // Carrega totais de todos os cartões ativos (visão geral na Wallet) + detalhes do cartão selecionado
+  const cardsReady = cards !== null;
+  const beginRequest = useLatestRequest();
   const fetchWalletData = useCallback(async () => {
-    if (!selectedCard) return;
-    setLoading(true);
+    if (!cardsReady) return;
+    const isCurrent = beginRequest();
     setError('');
     try {
       const parseList = (list: RawExpense[], owner: 'Wesley' | 'Luana'): NormalizedExpense[] =>
@@ -235,27 +245,16 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
             ...parseList(res.luanaExpenses || [], 'Luana')
           ].sort((a, b) => b.date.localeCompare(a.date));
 
-          const total = combined.reduce((acc, item) => acc + item.value, 0);
-          return { cardId: card.id, combined, total };
+          return [card.id, combined] as const;
         })
       );
+      const payments = await getPayments(activeCards.map((card) => invoicePaymentId(card.id, selectedMonth)));
 
-      setPayments(await getPayments(activeCards.map((card) => invoicePaymentId(card.id, selectedMonth))));
-
-      const totalsMap: Record<string, number> = {};
-      results.forEach((r) => {
-        totalsMap[r.cardId] = r.total;
-      });
-      setCardTotals(totalsMap);
-
-      const currentResult = results.find((r) => r.cardId === selectedCard.id);
-      setExpenses(currentResult ? currentResult.combined : []);
+      if (isCurrent()) setWallet({ month: selectedMonth, invoices: Object.fromEntries(results), payments });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar faturas de cartões.');
-    } finally {
-      setLoading(false);
+      if (isCurrent()) setError(err instanceof Error ? err.message : 'Erro ao carregar faturas de cartões.');
     }
-  }, [activeCards, selectedCard, selectedMonth]);
+  }, [beginRequest, cardsReady, activeCards, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -270,7 +269,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   }, [fetchWalletData]);
 
   const invoiceId = invoicePaymentId(selectedCard.id, selectedMonth);
-  const invoicePayment = payments.get(invoiceId);
+  const invoicePayment = wallet?.payments.get(invoiceId);
 
   const handleConfirmInvoice = async (total: number) => {
     setPaying(true);
@@ -600,8 +599,9 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   };
 
   // KPIs
-  const walletGrandTotal = Object.values(cardTotals).reduce((acc, v) => acc + v, 0);
-  const totalInvoice = expenses.reduce((acc, c) => acc + c.value, 0);
+  const expenses = wallet?.invoices[selectedCard.id] || [];
+  const walletGrandTotal = Object.values(wallet?.invoices || {}).reduce((acc, list) => acc + sumValues(list), 0);
+  const totalInvoice = sumValues(expenses);
   const wesleySpent = expenses
     .filter((e) => e.paymentMethod !== 'Cartão Luana' && e.owner === 'Wesley')
     .reduce((acc, c) => acc + c.value, 0);
@@ -622,6 +622,17 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     selectedCard.due_day,
     Boolean(selectedCard.anticipate_weekend_closing)
   );
+
+  if (!wallet || wallet.month !== selectedMonth) {
+    return error ? (
+      <div className="glass-card empty-state" role="alert">
+        <AlertCircle size={24} style={{ color: 'var(--color-danger)' }} />
+        {error}
+      </div>
+    ) : (
+      <LoadingState message="Carregando faturas..." />
+    );
+  }
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -659,7 +670,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         {activeCards.map((card) => {
           const isSelected = card.id === selectedCard.id;
           const theme = CARD_THEMES[card.color] || CARD_THEMES.emerald;
-          const cardSum = cardTotals[card.id] ?? 0;
+          const cardSum = sumValues(wallet.invoices[card.id] || []);
 
           return (
             <button
@@ -734,7 +745,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
               {/* Center: Fatura Total */}
               <div>
                 <div style={{ fontSize: '0.7rem', opacity: 0.8 }}>
-                  Fatura do mês{payments.has(invoicePaymentId(card.id, selectedMonth)) ? ' · Paga' : ''}
+                  Fatura do mês{wallet.payments.has(invoicePaymentId(card.id, selectedMonth)) ? ' · Paga' : ''}
                 </div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
                   {formatBRL(cardSum)}
@@ -799,7 +810,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       </div>
 
       {/* Pagamento da fatura */}
-      {!loading && (totalInvoice > 0 || invoicePayment) && (
+      {(totalInvoice > 0 || invoicePayment) && (
         <div className="recurring-row" style={{ background: invoicePayment ? 'var(--color-success-soft)' : 'var(--color-warning-soft)' }}>
           <div style={{ minWidth: 0 }}>
             <strong style={{ display: 'block', color: 'var(--text-title)' }}>
@@ -1076,11 +1087,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           </span>
         </div>
 
-        {loading ? (
-          <div style={{ padding: '24px 0', display: 'flex', justifyContent: 'center' }}>
-            <LoadingState compact message="Carregando fatura..." />
-          </div>
-        ) : error ? (
+        {error ? (
           <div style={{ padding: '16px', margin: '16px', border: '1px solid var(--color-danger)', borderRadius: '10px', color: 'var(--color-danger)', display: 'flex', gap: '8px', alignItems: 'center', background: 'var(--color-danger-glow)' }}>
             <AlertCircle size={18} />
             <span>{error}</span>
