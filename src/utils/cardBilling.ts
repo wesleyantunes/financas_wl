@@ -11,7 +11,7 @@ export function isCardPaymentMethod(method: string | undefined | null): boolean 
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-const toYMD = (d: Date): string =>
+export const toYMD = (d: Date): string =>
   `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
 const toDM = (d: Date): string =>

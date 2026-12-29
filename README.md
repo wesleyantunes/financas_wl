@@ -14,6 +14,10 @@ npm run dev
 
 `npm run build` gera a versão de produção e `npm run lint` verifica o código.
 
+## Banco
+
+`supabase/pagamentos.sql` cria a tabela que guarda faturas e contas avulsas já pagas. Rode uma vez no SQL Editor do Supabase.
+
 ## Identidade
 
 - **Nome e slogan:** `src/brand.ts` (repita em `index.html` e `public/manifest.webmanifest`).

@@ -7,9 +7,11 @@ import {
   addExpenses,
   updateRecurringRule,
   deleteRecurringRule,
-  toggleSkipRecurringMonth
+  toggleSkipRecurringMonth,
+  confirmPayment,
+  undoPayment
 } from '../services/api';
-import type { RawExpense, RawRecurringRule, CreditCardItem } from '../services/api';
+import type { Bill, RawExpense, RawRecurringRule, CreditCardItem } from '../services/api';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { findMatchingTransactionForRule, rawExpenseToMatchable } from '../utils/recurringMatch';
 import { RecurringConfig } from './RecurringConfig';
@@ -44,6 +46,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     luanaExpenses: RawExpense[];
     wesleyReceivables: RawExpense[];
     luanaReceivables: RawExpense[];
+    bills: Bill[];
   } | null>(null);
 
   // Modal and Config form toggles
@@ -91,6 +94,26 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
       notify.error(err instanceof Error ? err.message : 'Erro ao atualizar mês da conta recorrente.');
     } finally {
       setSkippingId(null);
+    }
+  };
+
+  const [payingId, setPayingId] = useState<string | null>(null);
+
+  const handleTogglePaid = async (bill: Bill) => {
+    setPayingId(bill.id);
+    try {
+      if (bill.payment) {
+        await undoPayment(bill.id);
+        notify.success(`${bill.description} voltou para pendente.`);
+      } else {
+        await confirmPayment(bill.id, bill.value);
+        notify.success(`${bill.description}: pagamento confirmado!`);
+      }
+      await fetchMonthData();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Não foi possível salvar o pagamento.');
+    } finally {
+      setPayingId(null);
     }
   };
 
@@ -336,6 +359,12 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         };
       });
 
+  // Faturas e contas avulsas (as que já baixaram uma conta recorrente aparecem nela)
+  const bills = recurringType === 'expense'
+    ? (data?.bills || []).filter((bill) => !(bill.kind === 'expense' && matchedExpenseIds.has(bill.expenseIds[0])))
+    : [];
+  const visibleBills = activeTab === 'Todos' ? bills : bills.filter((bill) => bill.owner === activeTab);
+
   const pendingRules = conciliatedRules.filter(r => !r.isPaid && !r.isSkipped);
 
   const rulesWesley = conciliatedRules.filter(r => (r.rule.Dono || r.rule.dono) === 'Wesley');
@@ -555,6 +584,47 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     );
   };
 
+  const renderBills = (list: Bill[]) => (
+    <div className="glass-card" style={{ padding: '20px' }}>
+      <h3 style={{ fontSize: '1.1rem', marginBottom: '16px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '8px' }}>
+        Faturas e contas avulsas
+      </h3>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {list.map((bill) => (
+          <div key={bill.id} className="recurring-row">
+            <div style={{ textAlign: 'left', minWidth: 0 }}>
+              <strong style={{ display: 'block', color: 'var(--text-title)', wordBreak: 'break-word' }}>{bill.description}</strong>
+              {bill.payment ? (
+                <span style={{ fontSize: '0.8rem', color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Check size={12} /> Pago em {bill.payment.paid_at.split('-').reverse().join('/')}
+                </span>
+              ) : (
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Vence dia {Number(bill.dueDate.slice(8, 10))} · {bill.owner === 'Compartilhado' ? 'Dos dois' : bill.owner}
+                </span>
+              )}
+            </div>
+            <div className="recurring-row-actions">
+              <strong style={{ color: bill.payment ? 'var(--color-success)' : 'var(--text-title)', whiteSpace: 'nowrap' }}>
+                R$ {bill.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </strong>
+              <button
+                type="button"
+                className={`btn ${bill.payment ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => void handleTogglePaid(bill)}
+                disabled={payingId === bill.id}
+                aria-label={`${bill.payment ? 'Desfazer pagamento de' : 'Confirmar pagamento de'} ${bill.description}`}
+                style={{ width: 'auto', padding: '6px 12px', fontSize: '0.82rem' }}
+              >
+                {bill.payment ? 'Desfazer' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   useEscape(() => {
     setShowConfirmModal(null);
     setShowEditModal(null);
@@ -624,7 +694,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                 count: (tab === 'Todos'
                   ? pendingRules
                   : (tab === 'Wesley' ? rulesWesley : tab === 'Luana' ? rulesLuana : rulesShared).filter((r) => !r.isPaid && !r.isSkipped)
-                ).length
+                ).length + bills.filter((bill) => !bill.payment && (tab === 'Todos' || bill.owner === tab)).length
               }))}
             />
           )}
@@ -634,7 +704,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
             <LoadingState message="Carregando contas recorrentes..." />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-              {activeTab === 'Todos' && conciliatedRules.length === 0 && (
+              {activeTab === 'Todos' && conciliatedRules.length === 0 && bills.length === 0 && (
                 <div className="glass-card" style={{ padding: '40px 20px', textAlign: 'center' }}>
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
                     {recurringType === 'expense'
@@ -643,6 +713,8 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
                   </p>
                 </div>
               )}
+
+              {visibleBills.length > 0 && renderBills(visibleBills)}
 
               {activeTab === 'Todos' && (
                 <>

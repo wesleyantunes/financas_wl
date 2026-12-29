@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getMonthData } from '../services/api';
-import type { RawExpense, RawRecurringRule } from '../services/api';
+import type { Bill, RawExpense, RawRecurringRule } from '../services/api';
 import type { AppTab } from '../App';
 import { LoadingState } from './LoadingState';
 import { findMatchingTransactionForRule } from '../utils/recurringMatch';
@@ -42,6 +42,8 @@ const ruleValue = (rule: RawRecurringRule) => {
 
 const ruleDay = (rule: RawRecurringRule) =>
   Number(rule.DiaVencimento || rule['Dia Vencimento'] || rule.DiaRecebimento || rule['Dia Recebimento'] || 10);
+
+const billDay = (bill: Bill) => Number(bill.dueDate.slice(8, 10));
 
 const byDay = (a: RawRecurringRule, b: RawRecurringRule) => ruleDay(a) - ruleDay(b);
 
@@ -133,7 +135,33 @@ const summarize = (data: MonthData, selectedMonth: string) => {
     return true;
   }).sort(byDay);
 
-  const pendingExpensesSum = sumRules(pendingExpensesList);
+  // Faturas e contas avulsas ainda não confirmadas: já estão nos lançamentos, mas o dinheiro não saiu
+  const pendingBills = data.bills.filter(
+    (bill) => !bill.payment && !(bill.kind === 'expense' && matchedExpenseIds.has(bill.expenseIds[0]))
+  );
+  const pendingBillsSum = pendingBills.reduce((acc, bill) => acc + bill.value, 0);
+  const unpaidIds = new Set(pendingBills.flatMap((bill) => bill.expenseIds));
+  const paidExpenses = allExpenses.filter((exp) => !unpaidIds.has(exp.id));
+  const totalSpent = totalPaid - pendingBillsSum;
+
+  const pendingItems = [
+    ...pendingExpensesList.map((rule) => ({
+      key: String(rule.ID || rule.id),
+      title: String(rule.Descrição || rule.desc),
+      day: ruleDay(rule),
+      owner: String(rule.Dono || rule.dono || 'Compartilhado'),
+      value: ruleValue(rule)
+    })),
+    ...pendingBills.map((bill) => ({
+      key: bill.id,
+      title: bill.description,
+      day: billDay(bill),
+      owner: bill.owner,
+      value: bill.value
+    }))
+  ].sort((a, b) => a.day - b.day);
+
+  const pendingExpensesSum = sumRules(pendingExpensesList) + pendingBillsSum;
 
   const matchedReceivableIds = new Set<string>();
   const pendingReceivablesList = (data.recurringReceivables || []).filter((rule) => {
@@ -149,7 +177,7 @@ const summarize = (data: MonthData, selectedMonth: string) => {
   const pendingReceivablesSum = sumRules(pendingReceivablesList);
 
   const projectedIncome = totalIncome + pendingReceivablesSum;
-  const projectedExpense = totalPaid + pendingExpensesSum;
+  const projectedExpense = totalSpent + pendingExpensesSum;
   const projectedBalance = projectedIncome - projectedExpense;
   const committedPct = projectedIncome > 0 ? Math.round((projectedExpense / projectedIncome) * 100) : 0;
 
@@ -167,11 +195,12 @@ const summarize = (data: MonthData, selectedMonth: string) => {
   return {
     allExpenses,
     allReceivablesList,
-    pendingExpensesList,
+    paidExpenses,
+    pendingItems,
     pendingReceivablesList,
     pendingExpensesSum,
     pendingReceivablesSum,
-    totalPaid,
+    totalSpent,
     totalIncome,
     wesleyPaid,
     luanaPaid,
@@ -273,11 +302,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const {
     allExpenses,
     allReceivablesList,
-    pendingExpensesList,
+    paidExpenses,
+    pendingItems,
     pendingReceivablesList,
     pendingExpensesSum,
     pendingReceivablesSum,
-    totalPaid,
+    totalSpent,
     totalIncome,
     wesleyPaid,
     luanaPaid,
@@ -300,7 +330,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className={`hero-value${projectedBalance < 0 ? ' is-negative' : ''}`}>{formatBRL(Math.abs(projectedBalance))}</div>
         <div className="hero-note">
           Realizado até agora:{' '}
-          <span className={totalIncome - totalPaid < 0 ? 'is-negative' : undefined}>{formatBRL(totalIncome - totalPaid)}</span>
+          <span className={totalIncome - totalSpent < 0 ? 'is-negative' : undefined}>{formatBRL(totalIncome - totalSpent)}</span>
         </div>
 
         <div className="hero-flows">
@@ -346,29 +376,29 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="section-head">
             <h2>Contas a pagar</h2>
             <button type="button" className="text-btn" onClick={() => onNavigate('recurring')}>
-              {pendingExpensesList.length > 3 ? `Ver as ${pendingExpensesList.length}` : 'Ver contas'}
+              {pendingItems.length > 3 ? `Ver as ${pendingItems.length}` : 'Ver contas'}
               <ChevronRight size={15} />
             </button>
           </div>
-          {pendingExpensesList.length === 0 ? (
+          {pendingItems.length === 0 ? (
             <div className="empty-state">
               <CheckCircle2 size={24} style={{ color: 'var(--color-success)' }} />
               Nenhuma conta pendente neste mês.
             </div>
           ) : (
-            pendingExpensesList.slice(0, 3).map((rule) => (
-              <div key={rule.ID || rule.id} className="list-row">
+            pendingItems.slice(0, 3).map((item) => (
+              <div key={item.key} className="list-row">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                   <span className="day-chip">
                     <small>dia</small>
-                    {ruleDay(rule)}
+                    {item.day}
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div className="list-title truncate">{rule.Descrição || rule.desc}</div>
-                    <div className="list-meta">{rule.Dono || rule.dono || 'Compartilhado'}</div>
+                    <div className="list-title truncate">{item.title}</div>
+                    <div className="list-meta">{item.owner}</div>
                   </div>
                 </div>
-                <span className="list-value">{formatBRL(ruleValue(rule))}</span>
+                <span className="list-value">{formatBRL(item.value)}</span>
               </div>
             ))
           )}
@@ -547,13 +577,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <DetailList
                     title="A pagar"
                     total={pendingExpensesSum}
-                    rows={ruleRows(pendingExpensesList, 'Vence', 'Compartilhado')}
+                    rows={pendingItems.map((item) => ({
+                      key: item.key,
+                      title: item.title,
+                      meta: `Vence dia ${item.day} · ${item.owner}`,
+                      value: item.value
+                    }))}
                     empty="Nenhuma conta pendente neste mês."
                   />
                   <DetailList
                     title="Pago"
-                    total={totalPaid}
-                    rows={allExpenses.map((exp) => ({
+                    total={totalSpent}
+                    rows={paidExpenses.map((exp) => ({
                       key: exp.id,
                       title: exp.description,
                       meta: `${formatDay(exp.dateStr)} · ${exp.tag} · ${exp.paymentMethod} · ${exp.listOwner}`,

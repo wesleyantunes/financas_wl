@@ -11,9 +11,13 @@ import {
   deleteExpense,
   updateExpense,
   deleteInstallments,
-  updateInstallments
+  updateInstallments,
+  getPayments,
+  confirmPayment,
+  undoPayment,
+  invoicePaymentId
 } from '../services/api';
-import type { RawExpense, CreditCardItem } from '../services/api';
+import type { PaymentRecord, RawExpense, CreditCardItem } from '../services/api';
 import { getInvoiceCycleRange, getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
@@ -100,6 +104,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [cardsFallback, setCardsFallback] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string>(DEFAULT_CREDIT_CARDS[0].id);
   const [cardTotals, setCardTotals] = useState<Record<string, number>>({});
+  const [payments, setPayments] = useState<Map<string, PaymentRecord>>(new Map());
+  const [paying, setPaying] = useState(false);
 
   // Transações do cartão selecionado
   const [loading, setLoading] = useState(false);
@@ -234,6 +240,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         })
       );
 
+      setPayments(await getPayments(activeCards.map((card) => invoicePaymentId(card.id, selectedMonth))));
+
       const totalsMap: Record<string, number> = {};
       results.forEach((r) => {
         totalsMap[r.cardId] = r.total;
@@ -260,6 +268,35 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       active = false;
     };
   }, [fetchWalletData]);
+
+  const invoiceId = invoicePaymentId(selectedCard.id, selectedMonth);
+  const invoicePayment = payments.get(invoiceId);
+
+  const handleConfirmInvoice = async (total: number) => {
+    setPaying(true);
+    try {
+      await confirmPayment(invoiceId, total);
+      notify.success(`Fatura ${selectedCard.name}: pagamento confirmado!`);
+      await fetchWalletData();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Não foi possível salvar o pagamento.');
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleUndoInvoice = async () => {
+    setPaying(true);
+    try {
+      await undoPayment(invoiceId);
+      notify.success(`Fatura ${selectedCard.name} voltou para pendente.`);
+      await fetchWalletData();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Não foi possível desfazer o pagamento.');
+    } finally {
+      setPaying(false);
+    }
+  };
 
   // Handlers de cadastro / edição de cartão
   const handleOpenNewCard = () => {
@@ -697,7 +734,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
               {/* Center: Fatura Total */}
               <div>
                 <div style={{ fontSize: '0.7rem', opacity: 0.8 }}>
-                  Fatura do mês
+                  Fatura do mês{payments.has(invoicePaymentId(card.id, selectedMonth)) ? ' · Paga' : ''}
                 </div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
                   {formatBRL(cardSum)}
@@ -760,6 +797,35 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           </button>
         )}
       </div>
+
+      {/* Pagamento da fatura */}
+      {!loading && (totalInvoice > 0 || invoicePayment) && (
+        <div className="recurring-row" style={{ background: invoicePayment ? 'var(--color-success-soft)' : 'var(--color-warning-soft)' }}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', color: 'var(--text-title)' }}>
+              {invoicePayment ? `Fatura paga em ${invoicePayment.paid_at.split('-').reverse().join('/')}` : 'Fatura ainda não paga'}
+            </strong>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>
+              {!invoicePayment
+                ? `${formatBRL(totalInvoice)}, vence em ${cycleInfo.dueDateFormatted}`
+                : Math.abs(totalInvoice - invoicePayment.amount) < 0.01
+                  ? formatBRL(invoicePayment.amount)
+                  : `Você confirmou ${formatBRL(invoicePayment.amount)}, mas a fatura agora soma ${formatBRL(totalInvoice)}`}
+            </span>
+          </div>
+          <div className="recurring-row-actions">
+            <button
+              type="button"
+              className={`btn ${invoicePayment ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={() => void (invoicePayment ? handleUndoInvoice() : handleConfirmInvoice(totalInvoice))}
+              disabled={paying}
+              style={{ width: 'auto', padding: '9px 16px', fontSize: '0.88rem' }}
+            >
+              {invoicePayment ? 'Desfazer' : 'Confirmar pagamento'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPIs do Cartão Selecionado */}
       {selectedCard.has_additional_luana ? (

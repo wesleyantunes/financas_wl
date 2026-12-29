@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { getInvoiceCycleRange, isCardPaymentMethod } from '../utils/cardBilling';
+import { getInvoiceCycleRange, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
 
 // Cache curto em memória para tornar a troca entre abas instantânea
 const CACHE_TTL_MS = 30_000;
@@ -198,6 +198,69 @@ function resolveStartMonth(ruleId: string, dbValue?: string | null): string | nu
   if (dbValue && /^\d{4}-\d{2}$/.test(dbValue)) return dbValue;
   const local = readLocalStartMonths()[ruleId];
   return local && /^\d{4}-\d{2}$/.test(local) ? local : null;
+}
+
+/** Pagamento confirmado de uma fatura ou de uma conta avulsa. */
+export interface PaymentRecord {
+  id: string;
+  paid_at: string;
+  amount: number;
+}
+
+/** Fatura de cartão ou lançamento avulso que precisa ser confirmado quando for pago. */
+export interface Bill {
+  id: string;
+  kind: 'invoice' | 'expense';
+  /** Lançamentos cobertos por este pagamento */
+  expenseIds: string[];
+  description: string;
+  value: number;
+  dueDate: string;
+  owner: 'Wesley' | 'Luana' | 'Compartilhado';
+  payment: PaymentRecord | null;
+}
+
+export const invoicePaymentId = (cardId: string, month: string) => `invoice:${cardId}:${month}`;
+
+/** Conta avulsa: lançada antes do vencimento e fora do cartão (o que é do cartão entra na fatura). */
+const isScheduledExpense = (e: DbExpense) =>
+  Boolean(e.created_at) &&
+  Number(e.value) > 0 &&
+  !isCardPaymentMethod(e.payment_method) &&
+  toYMD(new Date(e.created_at as string)) < e.date;
+
+const isMissingTable = (error: { code?: string }) => error.code === 'PGRST205' || error.code === '42P01';
+
+export async function getPayments(ids: string[]): Promise<Map<string, PaymentRecord>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.from('payments').select('id, paid_at, amount').in('id', ids);
+  if (error) {
+    // Antes de rodar supabase/pagamentos.sql nada foi confirmado ainda
+    if (isMissingTable(error)) return new Map();
+    throw error;
+  }
+  return new Map(((data || []) as PaymentRecord[]).map((p) => [p.id, { ...p, amount: Number(p.amount) }]));
+}
+
+const paymentError = (error: { code?: string; message: string }) =>
+  new Error(
+    isMissingTable(error)
+      ? 'Falta criar a tabela de pagamentos: rode supabase/pagamentos.sql no Supabase.'
+      : `Não foi possível salvar o pagamento: ${error.message}`
+  );
+
+export async function confirmPayment(id: string, amount: number): Promise<void> {
+  const { error } = await supabase
+    .from('payments')
+    .upsert({ id, amount: Number(amount.toFixed(2)), paid_at: toYMD(new Date()) });
+  if (error) throw paymentError(error);
+  clearApiCache();
+}
+
+export async function undoPayment(id: string): Promise<void> {
+  const { error } = await supabase.from('payments').delete().eq('id', id);
+  if (error) throw paymentError(error);
+  clearApiCache();
 }
 
 export interface CategoryItem {
@@ -905,6 +968,7 @@ export async function getMonthData(
   luanaExpenses: RawExpense[];
   wesleyReceivables: RawExpense[];
   luanaReceivables: RawExpense[];
+  bills: Bill[];
 }> {
   void url;
   void token;
@@ -917,6 +981,7 @@ export async function getMonthData(
     luanaExpenses: RawExpense[];
     wesleyReceivables: RawExpense[];
     luanaReceivables: RawExpense[];
+    bills: Bill[];
   }>(cacheKey);
   if (cached) return cached;
 
@@ -933,10 +998,13 @@ export async function getMonthData(
     const activeCards = (cardsRes.cards || []).filter((c) => c.active);
     const defaultCard = activeCards[0] || DEFAULT_CREDIT_CARDS[0];
 
-    const getCardRange = (paymentMethod: string) => {
-      const matched = activeCards.find(
+    const getCardFor = (paymentMethod: string) =>
+      activeCards.find(
         (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
       ) || defaultCard;
+
+    const getCardRange = (paymentMethod: string) => {
+      const matched = getCardFor(paymentMethod);
       return getInvoiceCycleRange(
         month,
         matched.closing_day ?? 26,
@@ -1068,6 +1136,38 @@ export async function getMonthData(
         skipped_months: resolveSkippedMonths(r.id, r.skipped_months)
       }));
 
+    const invoices = new Map<CreditCardItem, DbExpense[]>();
+    allExpenses.forEach((e) => {
+      if (!isCardPaymentMethod(e.payment_method)) return;
+      const card = getCardFor(e.payment_method);
+      invoices.set(card, [...(invoices.get(card) || []), e]);
+    });
+
+    const unresolvedBills: Omit<Bill, 'payment'>[] = [
+      ...Array.from(invoices, ([card, items]) => ({
+        id: invoicePaymentId(card.id, month),
+        kind: 'invoice' as const,
+        expenseIds: items.map((e) => e.id),
+        description: `Fatura ${card.name}`,
+        value: Number(items.reduce((acc, e) => acc + Number(e.value), 0).toFixed(2)),
+        dueDate: getCardRange(card.payment_method).dueDate,
+        owner: card.has_additional_luana ? ('Compartilhado' as const) : card.owner
+      })).filter((bill) => bill.value > 0),
+      ...allExpenses.filter(isScheduledExpense).map((e) => ({
+        id: `expense:${e.id}`,
+        kind: 'expense' as const,
+        expenseIds: [e.id],
+        description: e.description,
+        value: Number(e.value),
+        dueDate: e.date,
+        owner: e.is_shared ? ('Compartilhado' as const) : (e.user_owner as 'Wesley' | 'Luana')
+      }))
+    ];
+    const payments = await getPayments(unresolvedBills.map((bill) => bill.id));
+    const bills: Bill[] = unresolvedBills
+      .map((bill) => ({ ...bill, payment: payments.get(bill.id) || null }))
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
     const result = {
       success: true,
       recurring,
@@ -1075,7 +1175,8 @@ export async function getMonthData(
       wesleyExpenses,
       luanaExpenses,
       wesleyReceivables,
-      luanaReceivables
+      luanaReceivables,
+      bills
     };
     setCached(cacheKey, result);
     return result;

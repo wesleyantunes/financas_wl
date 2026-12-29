@@ -9,7 +9,7 @@ import {
   DEFAULT_CREDIT_CARDS
 } from '../services/api';
 import type { CreditCardItem } from '../services/api';
-import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
+import { getInvoiceDueMonthForPurchase, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
 import { Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CreditCard, X, Plus, Check } from 'lucide-react';
@@ -638,6 +638,12 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 </div>
               )}
             </div>
+          )}
+
+          {entryType === 'expense' && date > toYMD(new Date()) && !isCardPaymentMethod(paymentMethod) && (
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0, textAlign: 'left' }}>
+              Como a data é futura, vai ficar em Contas como pendente até você confirmar o pagamento.
+            </p>
           )}
 
           {/* Submit Button */}
