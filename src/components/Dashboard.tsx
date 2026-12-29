@@ -121,7 +121,18 @@ const summarize = (data: MonthData, selectedMonth: string) => {
   const wesleyFairShare = wesleyIndividual + totalShared / 2;
   const reconciliationDiff = wesleyPaid - wesleyFairShare;
 
-  const totalIncome = allReceivablesList.reduce((acc, c) => acc + c.value, 0);
+  // Repasses da Luana pelo cartão: previstos até o recebimento ser confirmado
+  const pendingTransfers = data.transfers.filter((transfer) => !transfer.payment);
+  const receivedTransfers = data.transfers.flatMap((transfer) => (transfer.payment ? [{
+    key: transfer.id,
+    title: transfer.description,
+    meta: `${formatDay(transfer.payment.paid_at)} · ${transfer.owner}`,
+    value: transfer.payment.amount
+  }] : []));
+
+  const totalIncome =
+    allReceivablesList.reduce((acc, c) => acc + c.value, 0) +
+    receivedTransfers.reduce((acc, c) => acc + c.value, 0);
 
   // Recorrentes pendentes (ignora regras marcadas como puladas/desconsideradas neste mês)
   const matchedExpenseIds = new Set<string>();
@@ -174,7 +185,8 @@ const summarize = (data: MonthData, selectedMonth: string) => {
     return true;
   }).sort(byDay);
 
-  const pendingReceivablesSum = sumRules(pendingReceivablesList);
+  const pendingReceivablesSum =
+    sumRules(pendingReceivablesList) + pendingTransfers.reduce((acc, transfer) => acc + transfer.value, 0);
 
   const projectedIncome = totalIncome + pendingReceivablesSum;
   const projectedExpense = totalSpent + pendingExpensesSum;
@@ -197,6 +209,8 @@ const summarize = (data: MonthData, selectedMonth: string) => {
     allReceivablesList,
     paidExpenses,
     pendingItems,
+    pendingTransfers,
+    receivedTransfers,
     pendingReceivablesList,
     pendingExpensesSum,
     pendingReceivablesSum,
@@ -304,6 +318,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     allReceivablesList,
     paidExpenses,
     pendingItems,
+    pendingTransfers,
+    receivedTransfers,
     pendingReceivablesList,
     pendingExpensesSum,
     pendingReceivablesSum,
@@ -557,18 +573,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <DetailList
                     title="A receber"
                     total={pendingReceivablesSum}
-                    rows={ruleRows(pendingReceivablesList, 'Previsto', 'Wesley')}
+                    rows={[
+                      ...pendingTransfers.map((transfer) => ({
+                        key: transfer.id,
+                        title: transfer.description,
+                        meta: `Previsto dia ${billDay(transfer)} · ${transfer.owner}`,
+                        value: transfer.value
+                      })),
+                      ...ruleRows(pendingReceivablesList, 'Previsto', 'Wesley')
+                    ]}
                     empty="Nenhum recebimento pendente."
                   />
                   <DetailList
                     title="Recebido"
                     total={totalIncome}
-                    rows={allReceivablesList.map((rec) => ({
+                    rows={[...receivedTransfers, ...allReceivablesList.map((rec) => ({
                       key: rec.id,
                       title: rec.description,
                       meta: `${formatDay(rec.dateStr)} · ${rec.tag} · ${rec.owner}`,
                       value: rec.value
-                    }))}
+                    }))]}
                     empty="Nenhum recebimento lançado neste mês."
                   />
                 </>

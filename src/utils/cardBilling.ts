@@ -21,6 +21,17 @@ export const addMonths = (ymd: string, months: number): string => {
   return toYMD(new Date(y, m - 1 + months, Math.min(d, lastDay)));
 };
 
+/**
+ * Quanto a Luana deve repassar de uma fatura paga pelo Wesley: as compras individuais dela
+ * inteiras e metade do que é dividido entre os dois.
+ */
+export const getLuanaShare = (items: { value: number; isShared: boolean; isLuana: boolean }[]): number =>
+  Number(
+    items
+      .reduce((acc, item) => acc + (item.isShared ? item.value / 2 : item.isLuana ? item.value : 0), 0)
+      .toFixed(2)
+  );
+
 const toDM = (d: Date): string =>
   `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
 

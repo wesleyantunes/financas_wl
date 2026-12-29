@@ -47,6 +47,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
     wesleyReceivables: RawExpense[];
     luanaReceivables: RawExpense[];
     bills: Bill[];
+    transfers: Bill[];
   } | null>(null);
 
   // Modal and Config form toggles
@@ -107,7 +108,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
         notify.success(`${bill.description} voltou para pendente.`);
       } else {
         await confirmPayment(bill.id, bill.value);
-        notify.success(`${bill.description}: pagamento confirmado!`);
+        notify.success(`${bill.description}: ${bill.kind === 'transfer' ? 'recebimento' : 'pagamento'} confirmado!`);
       }
       await fetchMonthData();
     } catch (err) {
@@ -362,7 +363,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   // Faturas e contas avulsas (as que já baixaram uma conta recorrente aparecem nela)
   const bills = recurringType === 'expense'
     ? (data?.bills || []).filter((bill) => !(bill.kind === 'expense' && matchedExpenseIds.has(bill.expenseIds[0])))
-    : [];
+    : (data?.transfers || []);
   const visibleBills = activeTab === 'Todos' ? bills : bills.filter((bill) => bill.owner === activeTab);
 
   const pendingRules = conciliatedRules.filter(r => !r.isPaid && !r.isSkipped);
@@ -587,7 +588,7 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
   const renderBills = (list: Bill[]) => (
     <div className="glass-card" style={{ padding: '20px' }}>
       <h3 style={{ fontSize: '1.1rem', marginBottom: '16px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '8px' }}>
-        Faturas e contas avulsas
+        {recurringType === 'expense' ? 'Faturas e contas avulsas' : 'Repasses do cartão'}
       </h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {list.map((bill) => (
@@ -596,24 +597,29 @@ export const RecurringPanel: React.FC<RecurringPanelProps> = ({
               <strong style={{ display: 'block', color: 'var(--text-title)', wordBreak: 'break-word' }}>{bill.description}</strong>
               {bill.payment ? (
                 <span style={{ fontSize: '0.8rem', color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Check size={12} /> Pago em {bill.payment.paid_at.split('-').reverse().join('/')}
+                  <Check size={12} /> {bill.kind === 'transfer' ? 'Recebido' : 'Pago'} em {bill.payment.paid_at.split('-').reverse().join('/')}
+                  {Math.abs(bill.payment.amount - bill.value) >= 0.01 && (
+                    <span style={{ color: 'var(--color-warning)' }}>
+                      · o valor agora é R$ {bill.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Vence dia {Number(bill.dueDate.slice(8, 10))} · {bill.owner === 'Compartilhado' ? 'Dos dois' : bill.owner}
+                  {bill.kind === 'transfer' ? 'Previsto para dia' : 'Vence dia'} {Number(bill.dueDate.slice(8, 10))} · {bill.owner === 'Compartilhado' ? 'Dos dois' : bill.owner}
                 </span>
               )}
             </div>
             <div className="recurring-row-actions">
               <strong style={{ color: bill.payment ? 'var(--color-success)' : 'var(--text-title)', whiteSpace: 'nowrap' }}>
-                R$ {bill.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {(bill.payment?.amount ?? bill.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </strong>
               <button
                 type="button"
                 className={`btn ${bill.payment ? 'btn-secondary' : 'btn-primary'}`}
                 onClick={() => void handleTogglePaid(bill)}
                 disabled={payingId === bill.id}
-                aria-label={`${bill.payment ? 'Desfazer pagamento de' : 'Confirmar pagamento de'} ${bill.description}`}
+                aria-label={`${bill.payment ? 'Desfazer' : 'Confirmar'} ${bill.kind === 'transfer' ? 'recebimento' : 'pagamento'} de ${bill.description}`}
                 style={{ width: 'auto', padding: '6px 12px', fontSize: '0.82rem' }}
               >
                 {bill.payment ? 'Desfazer' : 'Confirmar'}

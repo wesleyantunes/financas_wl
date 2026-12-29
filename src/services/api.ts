@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { addMonths, getInvoiceCycleRange, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
+import { addMonths, getInvoiceCycleRange, getLuanaShare, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
 
 // Cache curto em memória para tornar a troca entre abas instantânea
 const CACHE_TTL_MS = 30_000;
@@ -212,7 +212,7 @@ export interface PaymentRecord {
 /** Fatura de cartão ou lançamento avulso que precisa ser confirmado quando for pago. */
 export interface Bill {
   id: string;
-  kind: 'invoice' | 'expense';
+  kind: 'invoice' | 'expense' | 'transfer';
   /** Lançamentos cobertos por este pagamento */
   expenseIds: string[];
   description: string;
@@ -223,6 +223,7 @@ export interface Bill {
 }
 
 export const invoicePaymentId = (cardId: string, month: string) => `invoice:${cardId}:${month}`;
+export const transferPaymentId = (cardId: string, month: string) => `transfer:${cardId}:${month}`;
 
 /** Conta avulsa: lançada antes do vencimento e fora do cartão (o que é do cartão entra na fatura). */
 const isScheduledExpense = (e: DbExpense) =>
@@ -999,6 +1000,8 @@ export async function getMonthData(
   wesleyReceivables: RawExpense[];
   luanaReceivables: RawExpense[];
   bills: Bill[];
+  /** Repasses da Luana pelas faturas que o Wesley paga */
+  transfers: Bill[];
 }> {
   void url;
   void token;
@@ -1012,6 +1015,7 @@ export async function getMonthData(
     wesleyReceivables: RawExpense[];
     luanaReceivables: RawExpense[];
     bills: Bill[];
+    transfers: Bill[];
   }>(cacheKey);
   if (cached) return cached;
 
@@ -1196,10 +1200,29 @@ export async function getMonthData(
         owner: e.is_shared ? ('Compartilhado' as const) : (e.user_owner as 'Wesley' | 'Luana')
       }))
     ];
-    const payments = await getPayments(unresolvedBills.map((bill) => bill.id));
-    const bills: Bill[] = unresolvedBills
+    const unresolvedTransfers: Omit<Bill, 'payment'>[] = Array.from(invoices)
+      .filter(([card]) => card.owner === 'Wesley')
+      .map(([card, items]) => ({
+        id: transferPaymentId(card.id, month),
+        kind: 'transfer' as const,
+        expenseIds: [],
+        description: `Parte da Luana na fatura ${card.name}`,
+        value: getLuanaShare(items.map((e) => ({
+          value: Number(e.value),
+          isShared: e.is_shared,
+          isLuana: e.payment_method === 'Cartão Luana' || e.user_owner === 'Luana'
+        }))),
+        dueDate: getCardRange(card.payment_method).dueDate,
+        owner: 'Wesley' as const
+      }))
+      .filter((transfer) => transfer.value > 0);
+
+    const payments = await getPayments([...unresolvedBills, ...unresolvedTransfers].map((bill) => bill.id));
+    const resolve = (list: Omit<Bill, 'payment'>[]): Bill[] => list
       .map((bill) => ({ ...bill, payment: payments.get(bill.id) || null }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const bills = resolve(unresolvedBills);
+    const transfers = resolve(unresolvedTransfers);
 
     const result = {
       success: true,
@@ -1209,7 +1232,8 @@ export async function getMonthData(
       luanaExpenses,
       wesleyReceivables,
       luanaReceivables,
-      bills
+      bills,
+      transfers
     };
     setCached(cacheKey, result);
     return result;
