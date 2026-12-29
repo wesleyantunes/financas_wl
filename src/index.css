@@ -329,6 +329,39 @@ form .form-group {
   background: var(--bg-secondary);
 }
 
+.bell-btn {
+  position: relative;
+}
+
+.bell-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #D32F4B;
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
+}
+
+.due-row {
+  cursor: pointer;
+}
+
+.push-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-primary);
+}
+
 .text-btn {
   display: inline-flex;
   align-items: center;

@@ -20,6 +20,18 @@ npm run dev
 
 `supabase/seguranca.sql` restringe todas as tabelas a quem está em `allowed_users`. Rode de novo se criar uma tabela (e inclua o nome dela na lista do arquivo).
 
+## Avisos de vencimento
+
+O sino no topo mostra as contas vencidas e as dos próximos 7 dias. Com os avisos ativados no aparelho, `api/lembretes.ts` roda todo dia às 8h (horário de Brasília, agendado em `vercel.json`) e avisa 3 dias antes, na véspera, no dia e no dia seguinte, enquanto a conta não for confirmada.
+
+Para configurar:
+
+1. Rode `supabase/notificacoes.sql` no SQL Editor, depois de `seguranca.sql`.
+2. Na Vercel, em Settings > Environment Variables, crie `VAPID_PRIVATE_KEY`, `CRON_SECRET` e `SUPABASE_SERVICE_ROLE_KEY` (Supabase > Settings > API Keys). São segredos: nunca use o prefixo `VITE_` neles nem os coloque no repositório.
+3. Publique, abra o sino em cada aparelho e toque em "Ativar avisos". No iPhone, antes adicione o app à Tela de Início.
+
+A chave pública fica em `src/utils/vapid.ts` e forma par com `VAPID_PRIVATE_KEY`. Para trocar, gere outro par com `npx web-push generate-vapid-keys` e ative os avisos de novo nos aparelhos.
+
 ## Identidade
 
 - **Nome e slogan:** `src/brand.ts` (repita em `index.html` e `public/manifest.webmanifest`).

@@ -1,4 +1,4 @@
-import type { RawExpense, RawRecurringRule } from '../services/api';
+import type { RawExpense, RawRecurringRule } from '../types.js';
 
 function normalizeText(raw: string): string {
   return raw

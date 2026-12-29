@@ -1,12 +1,38 @@
 import { supabase } from './supabase';
-import { addMonths, getInvoiceCycleRange, getLuanaShare, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
+import { addMonths, getInvoiceCycleRange, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
+import {
+  buildBills,
+  daysUntil,
+  getMonthQueryRange,
+  getReminderMonths,
+  invoicePaymentId,
+  listDueItems,
+  selectMonthExpenses,
+  transferPaymentId
+} from '../utils/bills';
+import type { DbExpense, DueItem, UnresolvedBill } from '../utils/bills';
+import { rawExpenseToMatchable } from '../utils/recurringMatch';
+import type { Bill, CreditCardItem, PaymentRecord, RawExpense, RawRecurringRule } from '../types';
+
+export type { Bill, CreditCardItem, PaymentRecord, RawExpense, RawRecurringRule };
 
 // Cache curto em memória para tornar a troca entre abas instantânea
 const CACHE_TTL_MS = 30_000;
 const responseCache = new Map<string, { expiresAt: number; data: unknown }>();
 
+const dataListeners = new Set<() => void>();
+
+/** Avisa quando algum dado foi gravado (toda gravação limpa o cache). */
+export function onDataChange(listener: () => void): () => void {
+  dataListeners.add(listener);
+  return () => {
+    dataListeners.delete(listener);
+  };
+}
+
 export function clearApiCache(): void {
   responseCache.clear();
+  dataListeners.forEach((listener) => listener());
 }
 
 function getCached<T>(key: string): T | null {
@@ -21,65 +47,6 @@ function getCached<T>(key: string): T | null {
 
 function setCached(key: string, data: unknown): void {
   responseCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
-}
-
-export interface RawExpense {
-  ID?: string;
-  id?: string;
-  Data?: string | Date;
-  data?: string | Date;
-  /** Quando a compra foi feita. Em parcelas do cartão, Data é o mês em que a parcela é cobrada. */
-  dataCompra?: string;
-  Descrição?: string;
-  desc?: string;
-  Valor?: string | number;
-  valor?: string | number;
-  Tag?: string;
-  tag?: string;
-  Compartilhado?: boolean | string;
-  ['ID Parcelamento']?: string;
-  ['Meio de Pagamento']?: string;
-  meioPagamento?: string;
-  ['Divisão Wesley (%)']?: string | number;
-  divisaoWesley?: string | number;
-}
-
-export interface RawRecurringRule {
-  ID?: string;
-  id?: string;
-  Descrição?: string;
-  desc?: string;
-  ValorEstimado?: string | number;
-  ['Valor Estimado']?: string | number;
-  ['valor estimado']?: string | number;
-  DiaVencimento?: string | number;
-  ['Dia Vencimento']?: string | number;
-  ['dia vencimento']?: string | number;
-  DiaRecebimento?: string | number;
-  ['Dia Recebimento']?: string | number;
-  ['dia recebimento']?: string | number;
-  Tipo?: string;
-  tipo?: string;
-  Dono?: string;
-  dono?: string;
-  Ativo?: boolean | string | number;
-  ativo?: boolean | string | number;
-  start_month?: string | null;
-  notes?: string | null;
-  skipped_months?: string[];
-}
-
-interface DbExpense {
-  id: string;
-  user_owner: string;
-  date: string;
-  description: string;
-  value: number;
-  tag: string;
-  is_shared: boolean;
-  installment_group_id: string | null;
-  payment_method: string;
-  created_at?: string;
 }
 
 interface DbIncome {
@@ -202,35 +169,7 @@ function resolveStartMonth(ruleId: string, dbValue?: string | null): string | nu
   return local && /^\d{4}-\d{2}$/.test(local) ? local : null;
 }
 
-/** Pagamento confirmado de uma fatura ou de uma conta avulsa. */
-export interface PaymentRecord {
-  id: string;
-  paid_at: string;
-  amount: number;
-}
-
-/** Fatura de cartão ou lançamento avulso que precisa ser confirmado quando for pago. */
-export interface Bill {
-  id: string;
-  kind: 'invoice' | 'expense' | 'transfer';
-  /** Lançamentos cobertos por este pagamento */
-  expenseIds: string[];
-  description: string;
-  value: number;
-  dueDate: string;
-  owner: 'Wesley' | 'Luana' | 'Compartilhado';
-  payment: PaymentRecord | null;
-}
-
-export const invoicePaymentId = (cardId: string, month: string) => `invoice:${cardId}:${month}`;
-export const transferPaymentId = (cardId: string, month: string) => `transfer:${cardId}:${month}`;
-
-/** Conta avulsa: lançada antes do vencimento e fora do cartão (o que é do cartão entra na fatura). */
-const isScheduledExpense = (e: DbExpense) =>
-  Boolean(e.created_at) &&
-  Number(e.value) > 0 &&
-  !isCardPaymentMethod(e.payment_method) &&
-  toYMD(new Date(e.created_at as string)) < e.date;
+export { invoicePaymentId, transferPaymentId };
 
 const isMissingTable = (error: { code?: string }) => error.code === 'PGRST205' || error.code === '42P01';
 
@@ -298,20 +237,6 @@ export interface CategoryItem {
   id: string;
   name: string;
   type: 'expense' | 'income';
-  active: boolean;
-  created_at?: string;
-}
-
-export interface CreditCardItem {
-  id: string;
-  name: string;
-  payment_method: string;
-  owner: 'Wesley' | 'Luana';
-  closing_day: number;
-  due_day: number;
-  color: string;
-  has_additional_luana: boolean;
-  anticipate_weekend_closing?: boolean;
   active: boolean;
   created_at?: string;
 }
@@ -1020,47 +945,18 @@ export async function getMonthData(
   if (cached) return cached;
 
   try {
-    const startDate = `${month}-01`;
-    const [yStr, mStr] = month.split('-');
-    const year = parseInt(yStr, 10);
-    const mIndex = parseInt(mStr, 10);
-    const lastDay = new Date(year, mIndex, 0).getDate();
-    const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
-
     // Carrega os cartões cadastrados para respeitar o fechamento real de cada cartão
     const cardsRes = await getCreditCards();
     const activeCards = (cardsRes.cards || []).filter((c) => c.active);
-    const defaultCard = activeCards[0] || DEFAULT_CREDIT_CARDS[0];
-
-    const getCardFor = (paymentMethod: string) =>
-      activeCards.find(
-        (c) => c.payment_method === paymentMethod || (paymentMethod === 'Cartão Luana' && c.has_additional_luana)
-      ) || defaultCard;
-
-    const getCardRange = (paymentMethod: string) => {
-      const matched = getCardFor(paymentMethod);
-      return getInvoiceCycleRange(
-        month,
-        matched.closing_day ?? 26,
-        matched.due_day ?? 10,
-        Boolean(matched.anticipate_weekend_closing)
-      );
-    };
-
-    const allCardRanges = (activeCards.length > 0 ? activeCards : [defaultCard]).map((c) =>
-      getInvoiceCycleRange(month, c.closing_day ?? 26, c.due_day ?? 10, Boolean(c.anticipate_weekend_closing))
-    );
-    const minCardStart = allCardRanges.reduce((min, r) => (r.startDate < min ? r.startDate : min), startDate);
-    const maxCardEnd = allCardRanges.reduce((max, r) => (r.endDate > max ? r.endDate : max), endDate);
-    const queryStartDate = minCardStart < startDate ? minCardStart : startDate;
-    const queryEndDate = maxCardEnd > endDate ? maxCardEnd : endDate;
+    const cards = activeCards.length > 0 ? activeCards : DEFAULT_CREDIT_CARDS;
+    const { startDate, endDate, queryStart, queryEnd } = getMonthQueryRange(month, cards);
 
     const [expensesRes, incomesRes, recurringRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*')
-        .gte('date', queryStartDate)
-        .lte('date', queryEndDate)
+        .gte('date', queryStart)
+        .lte('date', queryEnd)
         .order('date', { ascending: false }),
       supabase
         .from('incomes')
@@ -1079,13 +975,7 @@ export async function getMonthData(
     if (recurringRes.error) throw recurringRes.error;
 
     const rawExpenses = (expensesRes.data || []) as DbExpense[];
-    const allExpenses = rawExpenses.filter((e) => {
-      if (isCardPaymentMethod(e.payment_method)) {
-        const range = getCardRange(e.payment_method);
-        return e.date >= range.startDate && e.date <= range.endDate;
-      }
-      return e.date >= startDate && e.date <= endDate;
-    });
+    const allExpenses = selectMonthExpenses(rawExpenses, month, cards);
     const allIncomes = (incomesRes.data || []) as DbIncome[];
     const allRecurring = ((recurringRes.data || []) as DbRecurringRule[]).filter((r) => {
       const effectiveStart = resolveStartMonth(r.id, r.start_month);
@@ -1173,52 +1063,9 @@ export async function getMonthData(
         skipped_months: resolveSkippedMonths(r.id, r.skipped_months)
       }));
 
-    const invoices = new Map<CreditCardItem, DbExpense[]>();
-    allExpenses.forEach((e) => {
-      if (!isCardPaymentMethod(e.payment_method)) return;
-      const card = getCardFor(e.payment_method);
-      invoices.set(card, [...(invoices.get(card) || []), e]);
-    });
-
-    const unresolvedBills: Omit<Bill, 'payment'>[] = [
-      ...Array.from(invoices, ([card, items]) => ({
-        id: invoicePaymentId(card.id, month),
-        kind: 'invoice' as const,
-        expenseIds: items.map((e) => e.id),
-        description: `Fatura ${card.name}`,
-        value: Number(items.reduce((acc, e) => acc + Number(e.value), 0).toFixed(2)),
-        dueDate: getCardRange(card.payment_method).dueDate,
-        owner: card.has_additional_luana ? ('Compartilhado' as const) : card.owner
-      })).filter((bill) => bill.value > 0),
-      ...allExpenses.filter(isScheduledExpense).map((e) => ({
-        id: `expense:${e.id}`,
-        kind: 'expense' as const,
-        expenseIds: [e.id],
-        description: e.description,
-        value: Number(e.value),
-        dueDate: e.date,
-        owner: e.is_shared ? ('Compartilhado' as const) : (e.user_owner as 'Wesley' | 'Luana')
-      }))
-    ];
-    const unresolvedTransfers: Omit<Bill, 'payment'>[] = Array.from(invoices)
-      .filter(([card]) => card.owner === 'Wesley')
-      .map(([card, items]) => ({
-        id: transferPaymentId(card.id, month),
-        kind: 'transfer' as const,
-        expenseIds: [],
-        description: `Parte da Luana na fatura ${card.name}`,
-        value: getLuanaShare(items.map((e) => ({
-          value: Number(e.value),
-          isShared: e.is_shared,
-          isLuana: e.payment_method === 'Cartão Luana' || e.user_owner === 'Luana'
-        }))),
-        dueDate: getCardRange(card.payment_method).dueDate,
-        owner: 'Wesley' as const
-      }))
-      .filter((transfer) => transfer.value > 0);
-
+    const { bills: unresolvedBills, transfers: unresolvedTransfers } = buildBills(month, allExpenses, cards);
     const payments = await getPayments([...unresolvedBills, ...unresolvedTransfers].map((bill) => bill.id));
-    const resolve = (list: Omit<Bill, 'payment'>[]): Bill[] => list
+    const resolve = (list: UnresolvedBill[]): Bill[] => list
       .map((bill) => ({ ...bill, payment: payments.get(bill.id) || null }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     const bills = resolve(unresolvedBills);
@@ -1241,6 +1088,19 @@ export async function getMonthData(
     console.error('Erro ao buscar dados do mês:', error);
     throw error;
   }
+}
+
+/** Contas do mês vencidas e as que vencem nos próximos dias, ainda não confirmadas. */
+export async function getDueSoon(daysAhead: number): Promise<{ items: DueItem[]; today: string }> {
+  const today = toYMD(new Date());
+  const lists = await Promise.all(
+    getReminderMonths(today, daysAhead).map(async (month) => {
+      const data = await getMonthData('', '', month);
+      const expenses = [...data.wesleyExpenses, ...data.luanaExpenses].map(rawExpenseToMatchable);
+      return listDueItems(month, data.bills, data.recurring, expenses);
+    })
+  );
+  return { items: lists.flat().filter((item) => daysUntil(item.dueDate, today) <= daysAhead), today };
 }
 
 /**

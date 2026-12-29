@@ -35,9 +35,9 @@ declare
 begin
   foreach t in array array[
     'expenses', 'incomes', 'recurring_rules', 'categories', 'credit_cards', 'reserve_settings',
-    'receipts', 'market_items', 'item_category_rules', 'payments', 'allowed_users'
+    'receipts', 'market_items', 'item_category_rules', 'payments', 'push_subscriptions', 'allowed_users'
   ] loop
-    -- payments só existe depois de rodar pagamentos.sql
+    -- payments e push_subscriptions só existem depois de rodar os arquivos delas
     continue when to_regclass('public.' || t) is null;
 
     execute format('alter table public.%I enable row level security', t);

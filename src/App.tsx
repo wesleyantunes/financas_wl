@@ -9,9 +9,11 @@ import { Dashboard } from './components/Dashboard';
 import { ExpenseForm } from './components/ExpenseForm';
 import { LoadingState } from './components/LoadingState';
 import { MonthSwitcher } from './components/MonthSwitcher';
+import { NotificationBell } from './components/NotificationBell';
 import { Segmented } from './components/Segmented';
 import { Toaster } from './components/Toaster';
 import { useEscape } from './utils/useEscape';
+import { MIN_MONTH } from './utils/bills';
 import {
   LogOut,
   Plus,
@@ -107,7 +109,6 @@ const [HOME_ITEM, RECURRING_ITEM, CARDS_ITEM, HISTORY_ITEM] = NAV_GROUPS[0].item
 const MONTHLY_TABS = new Set<AppTab>([
   'dashboard', 'recurring', 'cards', 'history', 'investments', 'scanner', 'settlement', 'budget'
 ]);
-const MIN_MONTH = '2027-01';
 
 const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
 
@@ -156,6 +157,16 @@ function App() {
     const onHashChange = () => setActiveTab(tabFromHash());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Toque num aviso de vencimento com o app já aberto
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data === 'abrir-contas') window.location.assign('#/contas');
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, []);
 
   useEffect(() => {
@@ -405,6 +416,13 @@ function App() {
             {MONTHLY_TABS.has(activeTab) && (
               <MonthSwitcher value={selectedMonth} min={MIN_MONTH} onChange={handleMonthChange} />
             )}
+            <NotificationBell
+              currentUser={currentUser}
+              onOpenBills={(month) => {
+                handleMonthChange(month);
+                handleNavigate('recurring');
+              }}
+            />
             <button
               type="button"
               className="icon-btn icon-btn-outlined mobile-only"
