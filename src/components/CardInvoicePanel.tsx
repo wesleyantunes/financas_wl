@@ -1090,8 +1090,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
             Nenhum lançamento nesta fatura para o mês selecionado.
           </div>
         ) : (
-          <>
-            <div className="desktop-table-view" style={{ overflowX: 'auto', width: '100%' }}>
+          <div className="table-wrap">
+            <div className="desktop-table-view">
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-glass)' }}>
@@ -1131,9 +1131,9 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                           )}
                         </td>
                         <td style={{ padding: '14px 18px', fontSize: '0.82rem' }}>
-                          <span style={{ padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-tertiary)', color: 'var(--text-muted)', fontWeight: 500 }}>
-                            {exp.tag}
-                          </span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        {parseTags(exp.tag).map((tag) => <span key={tag} className="badge">{tag}</span>)}
+                      </div>
                         </td>
                         {selectedCard.has_additional_luana && (
                           <td style={{ padding: '14px 18px', fontSize: '0.82rem', fontWeight: 600, color: isLuanaItem ? 'var(--color-luana)' : 'var(--color-wesley)' }}>
@@ -1251,7 +1251,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 );
               })}
             </div>
-          </>
+          </div>
         )}
       </div>
 

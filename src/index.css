@@ -1029,6 +1029,23 @@ button.avatar {
 }
 
 /* ---------- Listas dos painéis ---------- */
+.table-wrap {
+  container-type: inline-size;
+}
+
+/* Sem largura para todas as colunas (ex.: janela estreita com o menu aberto), vira lista */
+@container (max-width: 820px) {
+  .table-wrap .desktop-table-view {
+    display: none;
+  }
+
+  .table-wrap .mobile-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
 .desktop-table-view {
   display: block;
 }

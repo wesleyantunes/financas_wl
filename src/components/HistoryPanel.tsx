@@ -358,7 +358,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   });
 
   return (
-    <div style={{ width: '100%', maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       
       {/* Selector Despesas vs Recebimentos */}
       <Segmented
@@ -518,9 +518,9 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
             {viewTab === 'expenses' ? 'Nenhuma despesa localizada com os filtros ativos.' : 'Nenhum recebimento localizado com os filtros ativos.'}
           </div>
         ) : (
-          <>
-          <div className="desktop-table-view" style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '600px' }}>
+          <div className="table-wrap">
+          <div className="desktop-table-view">
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-glass)', textAlign: 'left' }}>
                 <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>Data</th>
@@ -530,7 +530,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                 {viewTab === 'expenses' && <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>Pagamento</th>}
                 {viewTab === 'expenses' && <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>Tipo</th>}
                 <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600, textAlign: 'right' }}>Valor</th>
-                <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600, textAlign: 'center', width: '100px' }}>Ações</th>
+                <th style={{ padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600, textAlign: 'center', width: '80px' }}>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -540,7 +540,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                 return (
                   <tr key={exp.id} style={{ borderBottom: '1px solid var(--border-glass)' }}>
                     {/* Date */}
-                    <td style={{ padding: '12px 8px', fontSize: '0.9rem', color: 'var(--text-main)' }}>{formattedDate}</td>
+                    <td style={{ padding: '12px 8px', fontSize: '0.9rem', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>{formattedDate}</td>
                     
                     {/* Owner */}
                     <td style={{ padding: '12px 8px' }}>
@@ -572,9 +572,9 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     
                     {/* Category */}
                     <td style={{ padding: '12px 8px' }}>
-                      <span className="badge">
-                        {exp.tag}
-                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        {parseTags(exp.tag).map((tag) => <span key={tag} className="badge">{tag}</span>)}
+                      </div>
                     </td>
                     
                     {/* Payment Method */}
@@ -710,7 +710,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
               );
             })}
           </div>
-          </>
+          </div>
         )}
       </div>
 
