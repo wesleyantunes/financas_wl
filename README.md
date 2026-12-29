@@ -18,6 +18,8 @@ npm run dev
 
 `supabase/pagamentos.sql` cria a tabela que guarda faturas e contas avulsas já pagas. Rode uma vez no SQL Editor do Supabase.
 
+`supabase/seguranca.sql` restringe todas as tabelas a quem está em `allowed_users`. Rode de novo se criar uma tabela (e inclua o nome dela na lista do arquivo).
+
 ## Identidade
 
 - **Nome e slogan:** `src/brand.ts` (repita em `index.html` e `public/manifest.webmanifest`).
