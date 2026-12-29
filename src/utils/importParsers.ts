@@ -1,9 +1,6 @@
 import Papa from 'papaparse';
-import * as pdfjsLib from 'pdfjs-dist';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
-import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
 
 export interface ParsedTransaction {
   data: string; // 'YYYY-MM-DD'
@@ -186,6 +183,12 @@ const VALUE_IN_LINE_REGEX = new RegExp(`(${VALUE_TOKEN})`, 'i');
  */
 export async function parsePdfFatura(file: File): Promise<{ transacoes: ParsedTransaction[]; totalDetectado: number | null }> {
   const arrayBuffer = await file.arrayBuffer();
+  // Biblioteca pesada: só é baixada quando alguém de fato importa um PDF
+  const [pdfjsLib, worker] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.mjs?url')
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
   const allLines: string[] = [];

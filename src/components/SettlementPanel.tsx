@@ -1,19 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getMonthData, getAcertos, addAcerto } from '../services/api';
 import type { RawExpense, RawAcerto } from '../services/api';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Users,
-  User,
-  AlertCircle,
-  CheckCircle2,
-  Scale
-} from 'lucide-react';
+import { Users, User, AlertCircle, CheckCircle2, Scale } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { useLatestRequest } from '../utils/useLatestRequest';
 
 interface SettlementPanelProps {
   url: string;
   token: string;
+  selectedMonth: string;
 }
 
 interface SharedExpense {
@@ -38,13 +33,7 @@ const isExpenseShared = (exp: RawExpense): boolean =>
   exp.Compartilhado === 'TRUE' ||
   String(exp.Compartilhado).toLowerCase() === 'true';
 
-export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) => {
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
-  });
+export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token, selectedMonth }) => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -52,7 +41,9 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
   const [acertos, setAcertos] = useState<RawAcerto[]>([]);
   const [settling, setSettling] = useState(false);
 
+  const beginRequest = useLatestRequest();
   const fetchData = useCallback(async () => {
+    const isCurrent = beginRequest();
     setLoading(true);
     setError('');
     try {
@@ -60,6 +51,7 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
         getMonthData(url, token, selectedMonth),
         getAcertos(url, token)
       ]);
+      if (!isCurrent()) return;
 
       const parseList = (list: RawExpense[], owner: 'Wesley' | 'Luana'): SharedExpense[] => {
         return (list || [])
@@ -97,12 +89,13 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
       setSharedExpenses(combined);
       setAcertos(acertosRes.acertos || []);
     } catch (err) {
+      if (!isCurrent()) return;
       const errMsg = err instanceof Error ? err.message : 'Erro ao carregar dados do acerto de contas.';
       setError(errMsg);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [url, token, selectedMonth]);
+  }, [beginRequest, url, token, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -117,28 +110,6 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
       active = false;
     };
   }, [fetchData]);
-
-  const handlePrevMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const dateObj = new Date(y, m - 2, 1);
-    const ny = dateObj.getFullYear();
-    const nm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
-  };
-
-  const handleNextMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const dateObj = new Date(y, m, 1);
-    const ny = dateObj.getFullYear();
-    const nm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
-  };
-
-  const getMonthName = (monthStr: string) => {
-    const [y, m] = monthStr.split('-').map(Number);
-    const dateObj = new Date(y, m - 1, 1);
-    return dateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  };
 
   const formatBRL = (value: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -169,7 +140,7 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
       await addAcerto(url, token, [id, selectedMonth, valor, de, para, hoje, '']);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao registrar o acerto de contas.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao registrar o acerto de contas.');
     } finally {
       setSettling(false);
     }
@@ -177,27 +148,6 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
 
   return (
     <div style={{ width: '100%', maxWidth: '820px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-      {/* Seletor de Mês */}
-      <div className="glass-card" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '16px 20px',
-        backgroundColor: 'var(--bg-secondary)'
-      }}>
-        <button className="btn btn-secondary" onClick={handlePrevMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronLeft size={18} />
-        </button>
-        <h2 style={{ fontSize: '1.2rem', textTransform: 'capitalize', margin: 0, flex: 1, textAlign: 'center' }}>
-          <Scale size={18} style={{ color: 'var(--color-primary)', marginRight: '8px', verticalAlign: 'middle' }} />
-          {getMonthName(selectedMonth)}
-        </h2>
-        <button className="btn btn-secondary" onClick={handleNextMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
       {error && (
         <div style={{
           display: 'flex',
@@ -232,9 +182,9 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
           }}>
             {existingAcerto ? (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-primary)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-success)' }}>
                   <CheckCircle2 size={22} />
-                  <strong style={{ fontSize: '1.1rem' }}>Mês Quitado</strong>
+                  <strong style={{ fontSize: '1.1rem' }}>Mês quitado</strong>
                 </div>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
                   {existingAcerto.De || existingAcerto.de} pagou {formatBRL(parseFloat(String(existingAcerto['Valor Acertado'] ?? existingAcerto.valorAcertado ?? 0)))} para {existingAcerto.Para || existingAcerto.para} em{' '}
@@ -242,13 +192,13 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
                 </p>
               </>
             ) : isBalanced ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-primary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-success)' }}>
                 <CheckCircle2 size={22} />
                 <strong style={{ fontSize: '1.1rem' }}>Equilibrado — nenhum acerto pendente</strong>
               </div>
             ) : (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: balance > 0 ? '#ff007f' : '#00b4d8' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: balance > 0 ? 'var(--color-luana)' : 'var(--color-wesley)' }}>
                   <Scale size={22} />
                   <strong style={{ fontSize: '1.2rem' }}>
                     {balance > 0 ? 'Luana deve pagar' : 'Wesley deve pagar'} {formatBRL(Math.abs(balance))} para {balance > 0 ? 'Wesley' : 'Luana'}
@@ -260,29 +210,29 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
                   disabled={settling}
                   style={{ width: 'auto', alignSelf: 'flex-start', padding: '10px 20px' }}
                 >
-                  {settling ? 'Registrando...' : 'Marcar como Quitado'}
+                  {settling ? 'Registrando...' : 'Marcar como quitado'}
                 </button>
               </>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginTop: '8px', borderTop: '1px solid var(--border-glass)', paddingTop: '16px' }}>
               <div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Total Compartilhado</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Total dividido</div>
                 <strong style={{ fontSize: '1.1rem', color: 'var(--text-title)' }}>{formatBRL(totalShared)}</strong>
               </div>
               <div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <User size={12} style={{ color: '#00b4d8' }} /> Wesley Pagou
+                  <User size={12} style={{ color: 'var(--color-wesley)' }} /> Wesley pagou
                 </div>
                 <strong style={{ fontSize: '1.1rem', color: 'var(--text-title)' }}>{formatBRL(wesleyPaid)}</strong>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Cota justa: {formatBRL(wesleyFairShare)}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Parte de cada um: {formatBRL(wesleyFairShare)}</div>
               </div>
               <div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <User size={12} style={{ color: '#ff007f' }} /> Luana Pagou
+                  <User size={12} style={{ color: 'var(--color-luana)' }} /> Luana pagou
                 </div>
                 <strong style={{ fontSize: '1.1rem', color: 'var(--text-title)' }}>{formatBRL(luanaPaid)}</strong>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Cota justa: {formatBRL(luanaFairShare)}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Parte de cada um: {formatBRL(luanaFairShare)}</div>
               </div>
             </div>
           </div>
@@ -291,7 +241,7 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
           <div className="glass-card" style={{ padding: '20px 0' }}>
             <h3 style={{ fontSize: '1.05rem', marginBottom: '16px', padding: '0 20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Users size={18} style={{ color: 'var(--color-primary)' }} />
-              Despesas Compartilhadas do Mês
+              Gastos divididos do mês
             </h3>
 
             {sharedExpenses.length === 0 ? (
@@ -300,13 +250,13 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '520px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 'min(520px, 100%)' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-glass)', textAlign: 'left' }}>
                       <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Data</th>
                       <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Descrição</th>
                       <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Pago por</th>
-                      <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Divisão</th>
+                      <th className="hidden-mobile" style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Divisão</th>
                       <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Valor</th>
                     </tr>
                   </thead>
@@ -314,15 +264,15 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({ url, token }) 
                     {sharedExpenses.map(exp => (
                       <tr key={exp.id} style={{ borderBottom: '1px solid var(--border-glass)' }}>
                         <td style={{ padding: '10px 20px', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
-                          {exp.date ? exp.date.split('-').reverse().join('/') : '---'}
+                          {exp.date ? exp.date.split('-').reverse().slice(0, 2).join('/') : '---'}
                         </td>
                         <td style={{ padding: '10px 20px', fontSize: '0.9rem', color: 'var(--text-title)', fontWeight: 500 }}>
                           {exp.description}
                         </td>
-                        <td style={{ padding: '10px 20px', fontSize: '0.85rem', fontWeight: 600, color: exp.paidBy === 'Wesley' ? '#00b4d8' : '#ff007f' }}>
+                        <td style={{ padding: '10px 20px', fontSize: '0.85rem', fontWeight: 600, color: exp.paidBy === 'Wesley' ? 'var(--color-wesley)' : 'var(--color-luana)' }}>
                           {exp.paidBy}
                         </td>
-                        <td style={{ padding: '10px 20px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        <td className="hidden-mobile" style={{ padding: '10px 20px', fontSize: '0.8rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                           {exp.wesleySplit}% Wesley / {100 - exp.wesleySplit}% Luana
                         </td>
                         <td style={{ padding: '10px 20px', fontSize: '0.9rem', fontWeight: 600, textAlign: 'right', color: 'var(--text-title)' }}>

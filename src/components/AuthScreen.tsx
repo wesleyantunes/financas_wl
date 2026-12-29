@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../services/supabase';
+import { BRAND } from '../brand';
+import { BrandMark } from './BrandMark';
 import { Mail, Lock, AlertCircle, CheckCircle2, ArrowRight, UserPlus, LogIn } from 'lucide-react';
 
 interface AuthScreenProps {
@@ -98,45 +100,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ externalError }) => {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: '100vh',
-      padding: '24px 16px',
-      background: 'var(--auth-bg)'
-    }}>
+    <div className="auth">
       <div className="glass-card" style={{
         width: '100%',
-        maxWidth: '420px',
+        maxWidth: '400px',
         textAlign: 'center',
         padding: '36px 28px',
+        borderRadius: '24px',
         boxShadow: 'var(--shadow-lg)'
       }}>
-        {/* Logo DUO */}
-        <div style={{
-          width: '60px',
-          height: '60px',
-          borderRadius: '18px',
-          background: 'linear-gradient(135deg, #10b981, #059669)',
-          color: '#06281c',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontWeight: 800,
-          fontSize: '1.35rem',
-          letterSpacing: '-0.04em',
-          marginBottom: '16px',
-          boxShadow: '0 10px 24px rgba(16, 185, 129, 0.28)'
-        }}>
-          WL
-        </div>
-        <h1 style={{ fontSize: '1.75rem', marginBottom: '6px', letterSpacing: '-0.03em' }}>
-          Finanças <span style={{ color: 'var(--color-primary)' }}>DUO</span>
+        <h1 className="logo-text" style={{ flexDirection: 'column', justifyContent: 'center', fontSize: '2.4rem', gap: '14px' }}>
+          <BrandMark size={62} />
+          {BRAND.name}
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '26px' }}>
-          Finanças a dois, sem planilha.
-        </p>
+        <p style={{ color: 'var(--text-muted)', margin: '12px 0 28px' }}>{BRAND.tagline}</p>
 
         {/* Botão Google Login */}
         <button
@@ -187,7 +164,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ externalError }) => {
           marginBottom: '20px'
         }}>
           <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-glass)' }} />
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
             ou email e senha
           </span>
           <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-glass)' }} />

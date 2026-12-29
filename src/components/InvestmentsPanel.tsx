@@ -7,21 +7,7 @@ import {
 } from '../services/api';
 import type { InvestmentMovement, ReserveSettings, RecurringReserveRule } from '../services/api';
 import { LoadingState } from './LoadingState';
-import {
-  PiggyBank,
-  TrendingUp,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Plus,
-  Minus,
-  Sparkles,
-  CheckCircle2,
-  X,
-  SlidersHorizontal,
-  Target,
-  ShieldCheck,
-  CalendarClock
-} from 'lucide-react';
+import { PiggyBank, TrendingUp, ArrowUpRight, ArrowDownLeft, Plus, Minus, Sparkles, X, SlidersHorizontal, Target, CalendarClock } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -31,6 +17,8 @@ import {
   Tooltip,
   CartesianGrid
 } from 'recharts';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 interface InvestmentsPanelProps {
   currentUser: 'Wesley' | 'Luana';
@@ -121,7 +109,6 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
     return today < '2027-01-01' ? '2027-01-05' : today;
   });
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState('');
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -257,8 +244,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
       });
       setReserveSettings(res.settings);
       setSettingsModalOpen(false);
-      setToast(res.syncedToCloud ? 'Reserva salva na nuvem!' : 'Reserva atualizada!');
-      setTimeout(() => setToast(''), 2600);
+      notify.success(res.syncedToCloud ? 'Reserva salva na nuvem!' : 'Reserva atualizada!');
     } finally {
       setSavingSettings(false);
     }
@@ -269,7 +255,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
     if (!movementModal) return;
     const valNum = parseFloat(movVal);
     if (isNaN(valNum) || valNum <= 0) {
-      alert('Digite um valor válido.');
+      notify.error('Digite um valor válido.');
       return;
     }
 
@@ -288,7 +274,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
           '',
           'Pix'
         ]]);
-        setToast('Valor guardado na Reserva!');
+        notify.success('Valor guardado na Reserva!');
       } else {
         const id = `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         await addExpenses('', '', `Recebimentos [${currentUser}]`, [[
@@ -298,15 +284,14 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
           valNum,
           'Resgate Investimento'
         ]]);
-        setToast('Resgate registrado e abatido da Reserva!');
+        notify.success('Resgate registrado e abatido da Reserva!');
       }
       setMovementModal(null);
       setMovDesc('');
       setMovVal('');
-      setTimeout(() => setToast(''), 2800);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao registrar movimentação.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao registrar movimentação.');
     } finally {
       setSubmitting(false);
     }
@@ -318,85 +303,14 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {toast && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          color: 'var(--color-primary)',
-          borderRadius: '12px',
-          padding: '10px 18px',
-          boxShadow: 'var(--shadow-lg)',
-          zIndex: 2000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '0.88rem',
-          fontWeight: 600
-        }}>
-          <CheckCircle2 size={17} />
-          <span>{toast}</span>
-        </div>
-      )}
 
       {/* Seletor de visualização: Minha Reserva | Projeção 1/5/10 anos */}
-      <div style={{
-        display: 'flex',
-        backgroundColor: 'var(--bg-tertiary)',
-        borderRadius: '14px',
-        padding: '4px',
-        border: '1px solid var(--border-glass)'
-      }}>
-        <button
-          type="button"
-          onClick={() => setSubTab('reserve')}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '7px',
-            padding: '10px 12px',
-            borderRadius: '10px',
-            border: 'none',
-            backgroundColor: subTab === 'reserve' ? 'var(--color-primary)' : 'transparent',
-            color: subTab === 'reserve' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 700,
-            fontSize: '0.88rem',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <ShieldCheck size={16} />
-          Minha Reserva
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('projection')}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '7px',
-            padding: '10px 12px',
-            borderRadius: '10px',
-            border: 'none',
-            backgroundColor: subTab === 'projection' ? 'var(--color-primary)' : 'transparent',
-            color: subTab === 'projection' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 700,
-            fontSize: '0.88rem',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <TrendingUp size={16} />
-          Projeção 1/5/10 anos
-        </button>
-      </div>
+      <Segmented
+        label="Visão da reserva"
+        value={subTab}
+        onChange={setSubTab}
+        options={[{ value: 'reserve', label: 'Minha reserva' }, { value: 'projection', label: 'Projeção' }]}
+      />
 
       {/* Hero Card — Saldo Atual da Reserva */}
       <div className="glass-card" style={{
@@ -414,8 +328,6 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
               gap: '6px',
               fontSize: '0.75rem',
               fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.07em',
               color: 'var(--color-primary)',
               marginBottom: '6px'
             }}>
@@ -461,7 +373,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
             type="button"
             className="btn btn-secondary"
             onClick={openSettingsModal}
-            style={{ padding: '8px 14px', fontSize: '0.82rem', borderRadius: '10px' }}
+            style={{ width: 'auto', padding: '8px 14px', fontSize: '0.85rem' }}
           >
             <SlidersHorizontal size={14} />
             Configurar saldo e meta
@@ -550,7 +462,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
             style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px' }}
           >
             <Plus size={16} />
-            Guardar na Reserva
+            Guardar
           </button>
           <button
             type="button"
@@ -566,7 +478,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
             style={{ flex: 1, minWidth: '150px', borderRadius: '12px', padding: '11px 16px', color: 'var(--color-danger)' }}
           >
             <Minus size={16} />
-            Registrar Resgate
+            Resgatar
           </button>
         </div>
       </div>
@@ -603,7 +515,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
                         padding: '12px 14px',
                         borderRadius: '12px',
                         backgroundColor: 'var(--bg-primary)',
-                        border: `1px solid ${confirmed ? 'var(--color-primary)' : 'var(--border-glass)'}`,
+                        border: `1px solid ${confirmed ? 'var(--color-success)' : 'var(--border-glass)'}`,
                         flexWrap: 'wrap'
                       }}
                     >
@@ -617,8 +529,8 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
                             fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: '999px',
-                            backgroundColor: confirmed ? 'var(--color-primary-soft)' : 'var(--color-warning-soft)',
-                            color: confirmed ? 'var(--color-primary)' : 'var(--color-warning)'
+                            backgroundColor: confirmed ? 'var(--color-success-soft)' : 'var(--color-warning-soft)',
+                            color: confirmed ? 'var(--color-success)' : 'var(--color-warning)'
                           }}>
                             {confirmed ? 'Confirmado no mês' : 'Previsto'}
                           </span>
@@ -632,7 +544,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
                         <strong style={{
                           fontSize: '0.98rem',
                           fontWeight: 800,
-                          color: confirmed ? 'var(--color-primary)' : 'var(--text-title)',
+                          color: confirmed ? 'var(--color-success)' : 'var(--text-title)',
                           fontVariantNumeric: 'tabular-nums'
                         }}>
                           {formatBRL(confirmed ? confirmedValue : rule.estimated_value)}
@@ -669,7 +581,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
             gap: '12px'
           }}>
             <div className="glass-card" style={{ padding: '14px 16px' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                 Saldo inicial
               </div>
               <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
@@ -677,15 +589,15 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
               </div>
             </div>
             <div className="glass-card" style={{ padding: '14px 16px' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                 Total guardado
               </div>
-              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--color-primary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--color-success)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 + {formatBRL(totalAportes)}
               </div>
             </div>
             <div className="glass-card" style={{ padding: '14px 16px' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                 Média mensal atual
               </div>
               <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
@@ -807,7 +719,7 @@ export const InvestmentsPanel: React.FC<InvestmentsPanelProps> = ({ currentUser,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: active ? 'var(--color-primary)' : 'var(--text-muted)' }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: active ? 'var(--color-primary)' : 'var(--text-muted)' }}>
                       {item.label}
                     </span>
                     <TrendingUp size={15} style={{ color: active ? 'var(--color-primary)' : 'var(--text-muted)' }} />

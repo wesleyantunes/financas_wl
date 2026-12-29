@@ -7,17 +7,9 @@ import {
 } from '../services/api';
 import type { CategoryItem } from '../services/api';
 import { LoadingState } from './LoadingState';
-import {
-  Tag,
-  Plus,
-  Power,
-  RotateCcw,
-  Pencil,
-  Check,
-  X,
-  AlertCircle,
-  CheckCircle2
-} from 'lucide-react';
+import { Tag, Plus, Power, RotateCcw, Pencil, Check, X, AlertCircle } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 export const CategoriesPanel: React.FC = () => {
   const [selectedType, setSelectedType] = useState<'expense' | 'income'>('expense');
@@ -25,7 +17,6 @@ export const CategoriesPanel: React.FC = () => {
   const [fromFallback, setFromFallback] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
 
   // Form nova categoria
   const [newName, setNewName] = useState('');
@@ -37,8 +28,7 @@ export const CategoriesPanel: React.FC = () => {
   const [editValue, setEditValue] = useState('');
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 2600);
+    notify.success(msg);
   };
 
   const fetchCategories = useCallback(async () => {
@@ -152,84 +142,18 @@ export const CategoriesPanel: React.FC = () => {
 
   return (
     <div style={{ width: '100%', maxWidth: '720px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Toast */}
-      {toast && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          color: 'var(--color-primary)',
-          borderRadius: '12px',
-          padding: '10px 18px',
-          boxShadow: 'var(--shadow-lg)',
-          zIndex: 2000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '0.88rem',
-          fontWeight: 600
-        }}>
-          <CheckCircle2 size={17} />
-          <span>{toast}</span>
-        </div>
-      )}
 
       {/* Switch Despesas / Recebimentos */}
-      <div style={{
-        display: 'flex',
-        background: 'var(--bg-tertiary)',
-        borderRadius: '12px',
-        padding: '4px',
-        maxWidth: '340px'
-      }}>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedType('expense');
-            setError('');
-            setEditingId(null);
-          }}
-          style={{
-            flex: 1,
-            padding: '9px 14px',
-            borderRadius: '9px',
-            border: 'none',
-            background: selectedType === 'expense' ? 'var(--color-primary)' : 'transparent',
-            color: selectedType === 'expense' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 600,
-            fontSize: '0.88rem',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          Despesas
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedType('income');
-            setError('');
-            setEditingId(null);
-          }}
-          style={{
-            flex: 1,
-            padding: '9px 14px',
-            borderRadius: '9px',
-            border: 'none',
-            background: selectedType === 'income' ? 'var(--color-primary)' : 'transparent',
-            color: selectedType === 'income' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 600,
-            fontSize: '0.88rem',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          Recebimentos
-        </button>
-      </div>
+      <Segmented
+        label="Tipo de categoria"
+        value={selectedType}
+        onChange={(next) => {
+          setSelectedType(next);
+          setError('');
+          setEditingId(null);
+        }}
+        options={[{ value: 'expense', label: 'Despesas' }, { value: 'income', label: 'Recebimentos' }]}
+      />
 
       {/* Aviso se a tabela ainda não foi criada no Supabase */}
       {fromFallback && !loading && (
@@ -394,7 +318,7 @@ export const CategoriesPanel: React.FC = () => {
                               width: '8px',
                               height: '8px',
                               borderRadius: '999px',
-                              background: 'var(--color-primary)',
+                              background: 'var(--color-success)',
                               flexShrink: 0
                             }} />
                             <strong style={{ color: 'var(--text-title)', fontSize: '0.92rem' }}>

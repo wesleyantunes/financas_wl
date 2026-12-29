@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Tooltip
 } from 'recharts';
+import { Segmented } from './Segmented';
 
 interface ForecastPanelProps {
   url: string;
@@ -178,35 +179,12 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
     <div style={{ width: '100%', maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
       {/* Seletor de Horizonte */}
-      <div style={{
-        display: 'flex',
-        backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '8px',
-        padding: '4px',
-        border: '1px solid var(--border-glass)'
-      }}>
-        {([30, 60, 90] as const).map(h => (
-          <button
-            key={h}
-            type="button"
-            onClick={() => setHorizonDays(h)}
-            style={{
-              flex: 1,
-              padding: '10px 16px',
-              borderRadius: '6px',
-              border: 'none',
-              backgroundColor: horizonDays === h ? 'var(--color-primary)' : 'transparent',
-              color: horizonDays === h ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: '600',
-              fontSize: '0.9rem',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            {h} dias
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Período da previsão"
+        value={horizonDays}
+        onChange={setHorizonDays}
+        options={([30, 60, 90] as const).map((days) => ({ value: days, label: `${days} dias` }))}
+      />
 
       {error && (
         <div style={{
@@ -239,16 +217,16 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
           {/* KPIs */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
             <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '20px' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>SALDO ATUAL</span>
-              <strong style={{ fontSize: '1.5rem', color: 'var(--text-title)' }}>{formatBRL(data?.saldoRealizado || 0)}</strong>
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>Saldo atual</span>
+              <strong style={{ fontSize: '1.5rem', color: (data?.saldoRealizado || 0) < 0 ? 'var(--color-danger)' : 'var(--text-title)' }}>{formatBRL(data?.saldoRealizado || 0)}</strong>
             </div>
             <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '20px' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>SALDO PROJETADO ({horizonDays}d)</span>
-              <strong style={{ fontSize: '1.5rem', color: saldoFinal >= 0 ? 'var(--color-primary)' : 'var(--color-danger)' }}>{formatBRL(saldoFinal)}</strong>
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>Saldo em {horizonDays} dias</span>
+              <strong style={{ fontSize: '1.5rem', color: saldoFinal >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>{formatBRL(saldoFinal)}</strong>
             </div>
             <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '20px' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>VARIAÇÃO NO PERÍODO</span>
-              <strong style={{ fontSize: '1.5rem', color: variacao >= 0 ? 'var(--color-primary)' : 'var(--color-danger)' }}>
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>Variação no período</span>
+              <strong style={{ fontSize: '1.5rem', color: variacao >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
                 {variacao >= 0 ? '+' : ''}{formatBRL(variacao)}
               </strong>
             </div>
@@ -258,23 +236,23 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
           <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <h3 style={{ fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
               <TrendingUp size={18} style={{ color: 'var(--color-primary)' }} />
-              Evolução do Saldo Projetado
+              Saldo dia a dia
             </h3>
             <div style={{ width: '100%', height: 320 }}>
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={projection.chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={projection.chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorForecast" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#00db75" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#00db75" stopOpacity={0} />
+                      <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-glass)" vertical={false} />
                   <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} tickLine={false} interval={Math.ceil(horizonDays / 10)} />
-                  <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} tickFormatter={(val) => `R$${val}`} />
+                  <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} width={72} tickFormatter={(val) => `R$ ${Number(val).toLocaleString('pt-BR')}`} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: 'rgba(10, 10, 10, 0.95)',
+                      backgroundColor: 'var(--bg-secondary)',
                       borderColor: 'var(--border-glass)',
                       borderRadius: '12px',
                       color: 'var(--text-main)',
@@ -292,23 +270,23 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({ url, token }) => {
           <div className="glass-card" style={{ padding: '20px 0' }}>
             <h3 style={{ fontSize: '1.05rem', marginBottom: '16px', padding: '0 20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <DollarSign size={18} style={{ color: 'var(--color-primary)' }} />
-              Detalhamento Mês a Mês
+              Mês a mês
             </h3>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '480px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 'min(480px, 100%)' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-glass)', textAlign: 'left' }}>
                     <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Mês</th>
-                    <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Receita Prevista</th>
-                    <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Despesa Prevista</th>
+                    <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Entradas</th>
+                    <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Saídas</th>
                     <th style={{ padding: '10px 20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'right' }}>Saldo</th>
                   </tr>
                 </thead>
                 <tbody>
                   {projection.monthRows.map(row => (
                     <tr key={row.mes} style={{ borderBottom: '1px solid var(--border-glass)' }}>
-                      <td style={{ padding: '10px 20px', fontSize: '0.9rem', color: 'var(--text-title)', textTransform: 'capitalize' }}>{formatMonthLabel(row.mes)}</td>
-                      <td style={{ padding: '10px 20px', fontSize: '0.9rem', textAlign: 'right', color: 'var(--color-primary)' }}>{formatBRL(row.receita)}</td>
+                      <td className="cap-first" style={{ padding: '10px 20px', fontSize: '0.9rem', color: 'var(--text-title)' }}>{formatMonthLabel(row.mes)}</td>
+                      <td style={{ padding: '10px 20px', fontSize: '0.9rem', textAlign: 'right', color: 'var(--color-success)' }}>{formatBRL(row.receita)}</td>
                       <td style={{ padding: '10px 20px', fontSize: '0.9rem', textAlign: 'right', color: 'var(--color-danger)' }}>{formatBRL(row.despesa)}</td>
                       <td style={{ padding: '10px 20px', fontSize: '0.9rem', fontWeight: 600, textAlign: 'right', color: row.saldo >= 0 ? 'var(--text-title)' : 'var(--color-danger)' }}>
                         {formatBRL(row.saldo)}

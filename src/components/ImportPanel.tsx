@@ -16,6 +16,8 @@ import {
   RefreshCw,
   Repeat
 } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 interface ImportPanelProps {
   url: string;
@@ -58,7 +60,6 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
 
   // CSV mapping state
   const [csvContent, setCsvContent] = useState('');
@@ -241,7 +242,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
 
   const handleImport = async () => {
     if (selectedRows.length === 0) {
-      alert('Selecione ao menos uma transação para importar.');
+      notify.error('Selecione ao menos uma transação para importar.');
       return;
     }
 
@@ -249,7 +250,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
       r.generateRemaining && (!r.installmentCurrent || !r.installmentTotal || r.installmentCurrent > r.installmentTotal)
     );
     if (invalidInstallment) {
-      alert('Existe uma linha marcada para gerar parcelas restantes com número de parcela inválido. Corrija a parcela atual/total (atual não pode ser maior que o total) antes de importar.');
+      notify.error('Existe uma linha marcada para gerar parcelas restantes com número de parcela inválido. Corrija a parcela atual/total (atual não pode ser maior que o total) antes de importar.');
       return;
     }
 
@@ -282,11 +283,10 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
       });
 
       await addExpenses(url, token, `Despesas [${selectedOwner}]`, rows);
-      setToastMessage(`${rows.length} lançamento(s) importado(s) com sucesso!`);
+      notify.success(`${rows.length} lançamento(s) importado(s) com sucesso!`);
       resetAll();
-      setTimeout(() => setToastMessage(''), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao importar transações.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao importar transações.');
     } finally {
       setImporting(false);
     }
@@ -295,62 +295,20 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
   return (
     <div style={{ width: '100%', maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
-      {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          backgroundColor: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          borderRadius: '8px',
-          padding: '12px 24px',
-          color: 'var(--color-primary)',
-          boxShadow: 'var(--shadow-md)',
-          zIndex: 1000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px'
-        }}>
-          <CheckCircle2 size={18} />
-          <span style={{ fontWeight: 500 }}>{toastMessage}</span>
-        </div>
-      )}
-
       {/* Seletor de Modo */}
-      <div style={{
-        display: 'flex',
-        backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '8px',
-        padding: '4px',
-        border: '1px solid var(--border-glass)'
-      }}>
-        {([
-          { key: 'csv', label: 'CSV (Extrato)' },
-          { key: 'ofx', label: 'OFX (Extrato)' },
-          { key: 'pdf', label: 'PDF (Fatura)' }
-        ] as const).map(opt => (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => { setImportMode(opt.key); resetAll(); }}
-            style={{
-              flex: 1,
-              padding: '10px 16px',
-              borderRadius: '6px',
-              border: 'none',
-              backgroundColor: importMode === opt.key ? 'var(--color-primary)' : 'transparent',
-              color: importMode === opt.key ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: 600,
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Formato do arquivo"
+        value={importMode}
+        onChange={(next) => {
+          setImportMode(next);
+          resetAll();
+        }}
+        options={[
+          { value: 'csv', label: 'Extrato CSV' },
+          { value: 'ofx', label: 'Extrato OFX' },
+          { value: 'pdf', label: 'Fatura PDF' }
+        ]}
+      />
 
       {error && (
         <div style={{
@@ -372,7 +330,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
       {step === 'upload' && (
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '28px' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Lançar despesas na aba de</label>
+            <label className="form-label">De quem são os lançamentos?</label>
             <select className="form-control" value={selectedOwner} onChange={e => setSelectedOwner(e.target.value as 'Wesley' | 'Luana')}>
               <option value="Wesley">Wesley</option>
               <option value="Luana">Luana</option>

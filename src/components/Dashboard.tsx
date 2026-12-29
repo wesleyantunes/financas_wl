@@ -1,164 +1,110 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { getMonthData } from '../services/api';
 import type { RawExpense, RawRecurringRule } from '../services/api';
 import type { AppTab } from '../App';
 import { LoadingState } from './LoadingState';
 import { findMatchingTransactionForRule } from '../utils/recurringMatch';
+import { useEscape } from '../utils/useEscape';
 import {
-  TrendingUp,
-  TrendingDown,
   AlertCircle,
-  CalendarClock,
-  Scale,
-  ArrowRight,
-  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
   CheckCircle2,
-  PieChart as PieChartIcon,
-  ReceiptText,
   ChevronRight,
+  PiggyBank,
+  Plus,
   QrCode,
+  Target,
+  Upload,
   X
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip
-} from 'recharts';
 
 interface DashboardProps {
   url: string;
   token: string;
-  selectedMonth?: string;
-  onMonthChange?: (month: string) => void;
-  onNavigate?: (tab: AppTab) => void;
-  onSelectCategory?: (category: string) => void;
-  onOpenQuickAdd?: () => void;
+  selectedMonth: string;
+  onNavigate: (tab: AppTab) => void;
+  onSelectCategory: (category: string) => void;
+  onOpenQuickAdd: () => void;
 }
 
-const COLORS = [
-  '#059669',
-  '#0284C7',
-  '#7C3AED',
-  '#D97706',
-  '#DC2626',
-  '#0D9488',
-  '#4F46E5',
-  '#DB2777',
-  '#64748B'
-];
+type MonthData = Awaited<ReturnType<typeof getMonthData>>;
 
-const formatBRL = (value: number) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const formatBRL = (value: number) => brl.format(value);
 
-export const Dashboard: React.FC<DashboardProps> = ({
-  url,
-  token,
-  selectedMonth: controlledMonth,
-  onNavigate,
-  onSelectCategory,
-  onOpenQuickAdd
-}) => {
-  const [internalMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+const formatDay = (dateStr: string) => (dateStr ? dateStr.split('-').reverse().slice(0, 2).join('/') : '--/--');
+
+const ruleValue = (rule: RawRecurringRule) => {
+  const raw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
+  return typeof raw === 'number' ? raw : parseFloat(String(raw)) || 0;
+};
+
+const ruleDay = (rule: RawRecurringRule) =>
+  Number(rule.DiaVencimento || rule['Dia Vencimento'] || rule.DiaRecebimento || rule['Dia Recebimento'] || 10);
+
+const byDay = (a: RawRecurringRule, b: RawRecurringRule) => ruleDay(a) - ruleDay(b);
+
+const sumRules = (rules: RawRecurringRule[]) => rules.reduce((acc, rule) => acc + ruleValue(rule), 0);
+
+// Normalização de despesas
+const parseExpenses = (rawList: RawExpense[], listOwner: 'Wesley' | 'Luana') => {
+  return (rawList || []).map((exp) => {
+    const valRaw = exp.Valor !== undefined ? exp.Valor : exp.valor;
+    const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
+    const isShared = exp.Compartilhado === true || String(exp.Compartilhado).toLowerCase() === 'true';
+    const dateValRaw = exp.Data || exp.data || '';
+    const dateStr = typeof dateValRaw === 'string'
+      ? dateValRaw.split('T')[0]
+      : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
+
+    const meioPagamento = String(exp['Meio de Pagamento'] || exp.meioPagamento || 'Pix');
+    let paidBy: 'Wesley' | 'Luana' = listOwner;
+    if (meioPagamento === 'Cartão Wesley') paidBy = 'Wesley';
+    else if (meioPagamento === 'Cartão Luana') paidBy = 'Luana';
+
+    return {
+      id: exp.ID || exp.id || '',
+      description: exp.Descrição || exp.desc || 'Sem descrição',
+      value: valor,
+      tag: exp.Tag || exp.tag || 'Outros',
+      isShared,
+      dateStr,
+      paymentMethod: meioPagamento,
+      paidBy,
+      listOwner,
+      installmentGroupId: String(exp['ID Parcelamento'] || '')
+    };
   });
-  const selectedMonth = controlledMonth || internalMonth;
+};
 
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [expandedBreakdown, setExpandedBreakdown] = useState<'income' | 'expense' | null>(null);
-  const [data, setData] = useState<{
-    recurring: RawRecurringRule[];
-    recurringReceivables: RawRecurringRule[];
-    wesleyExpenses: RawExpense[];
-    luanaExpenses: RawExpense[];
-    wesleyReceivables: RawExpense[];
-    luanaReceivables: RawExpense[];
-  } | null>(null);
-
-  const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await getMonthData(url, token, selectedMonth);
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar dados do mês.');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedMonth, url, token]);
-
-  useEffect(() => {
-    let active = true;
-    const run = async () => {
-      await Promise.resolve();
-      if (active) fetchDashboardData();
+const parseReceivables = (rawList: RawExpense[], owner: 'Wesley' | 'Luana') => {
+  return (rawList || []).map((rec) => {
+    const valRaw = rec.Valor !== undefined ? rec.Valor : rec.valor;
+    const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
+    const dateValRaw = rec.Data || rec.data || '';
+    const dateStr = typeof dateValRaw === 'string'
+      ? dateValRaw.split('T')[0]
+      : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
+    return {
+      id: rec.ID || rec.id || '',
+      description: rec.Descrição || rec.desc || 'Sem descrição',
+      value: valor,
+      tag: rec.Tag || rec.tag || 'Outros',
+      dateStr,
+      owner
     };
-    run();
-    return () => {
-      active = false;
-    };
-  }, [fetchDashboardData]);
+  });
+};
 
-  // Normalização de despesas
-  const parseExpenses = (rawList: RawExpense[], listOwner: 'Wesley' | 'Luana') => {
-    return (rawList || []).map((exp) => {
-      const valRaw = exp.Valor !== undefined ? exp.Valor : exp.valor;
-      const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
-      const isShared = exp.Compartilhado === true || String(exp.Compartilhado).toLowerCase() === 'true';
-      const dateValRaw = exp.Data || exp.data || '';
-      const dateStr = typeof dateValRaw === 'string'
-        ? dateValRaw.split('T')[0]
-        : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
-
-      const meioPagamento = String(exp['Meio de Pagamento'] || exp.meioPagamento || 'Pix');
-      let paidBy: 'Wesley' | 'Luana' = listOwner;
-      if (meioPagamento === 'Cartão Wesley') paidBy = 'Wesley';
-      else if (meioPagamento === 'Cartão Luana') paidBy = 'Luana';
-
-      return {
-        id: exp.ID || exp.id || '',
-        description: exp.Descrição || exp.desc || 'Sem descrição',
-        value: valor,
-        tag: exp.Tag || exp.tag || 'Outros',
-        isShared,
-        dateStr,
-        paymentMethod: meioPagamento,
-        paidBy,
-        listOwner,
-        installmentGroupId: String(exp['ID Parcelamento'] || '')
-      };
-    });
-  };
-
-  const parseReceivables = (rawList: RawExpense[], owner: 'Wesley' | 'Luana') => {
-    return (rawList || []).map((rec) => {
-      const valRaw = rec.Valor !== undefined ? rec.Valor : rec.valor;
-      const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
-      const dateValRaw = rec.Data || rec.data || '';
-      const dateStr = typeof dateValRaw === 'string'
-        ? dateValRaw.split('T')[0]
-        : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
-      return {
-        id: rec.ID || rec.id || '',
-        description: rec.Descrição || rec.desc || 'Sem descrição',
-        value: valor,
-        tag: rec.Tag || rec.tag || 'Outros',
-        dateStr,
-        owner
-      };
-    });
-  };
-
-  const wesleyList = parseExpenses(data?.wesleyExpenses || [], 'Wesley');
-  const luanaList = parseExpenses(data?.luanaExpenses || [], 'Luana');
+/** Consolida o mês: realizado, previsto pelas contas recorrentes, acerto do casal e categorias. */
+const summarize = (data: MonthData, selectedMonth: string) => {
+  const wesleyList = parseExpenses(data.wesleyExpenses || [], 'Wesley');
+  const luanaList = parseExpenses(data.luanaExpenses || [], 'Luana');
   const allExpenses = [...wesleyList, ...luanaList].sort((a, b) => b.dateStr.localeCompare(a.dateStr));
 
-  const wesleyReceivablesList = parseReceivables(data?.wesleyReceivables || [], 'Wesley');
-  const luanaReceivablesList = parseReceivables(data?.luanaReceivables || [], 'Luana');
+  const wesleyReceivablesList = parseReceivables(data.wesleyReceivables || [], 'Wesley');
+  const luanaReceivablesList = parseReceivables(data.luanaReceivables || [], 'Luana');
   const allReceivablesList = [...wesleyReceivablesList, ...luanaReceivablesList].sort((a, b) =>
     b.dateStr.localeCompare(a.dateStr)
   );
@@ -177,7 +123,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   // Recorrentes pendentes (ignora regras marcadas como puladas/desconsideradas neste mês)
   const matchedExpenseIds = new Set<string>();
-  const pendingExpensesList = (data?.recurring || []).filter((rule) => {
+  const pendingExpensesList = (data.recurring || []).filter((rule) => {
     if (rule.skipped_months?.includes(selectedMonth)) return false;
     const matched = findMatchingTransactionForRule(rule, allExpenses, matchedExpenseIds);
     if (matched) {
@@ -185,15 +131,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
       return false;
     }
     return true;
-  });
+  }).sort(byDay);
 
-  const pendingExpensesSum = pendingExpensesList.reduce((acc, rule) => {
-    const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
-    return acc + (typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0);
-  }, 0);
+  const pendingExpensesSum = sumRules(pendingExpensesList);
 
   const matchedReceivableIds = new Set<string>();
-  const pendingReceivablesList = (data?.recurringReceivables || []).filter((rule) => {
+  const pendingReceivablesList = (data.recurringReceivables || []).filter((rule) => {
     if (rule.skipped_months?.includes(selectedMonth)) return false;
     const matched = findMatchingTransactionForRule(rule, allReceivablesList, matchedReceivableIds);
     if (matched) {
@@ -201,17 +144,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
       return false;
     }
     return true;
-  });
+  }).sort(byDay);
 
-  const pendingReceivablesSum = pendingReceivablesList.reduce((acc, rule) => {
-    const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
-    return acc + (typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0);
-  }, 0);
+  const pendingReceivablesSum = sumRules(pendingReceivablesList);
 
   const projectedIncome = totalIncome + pendingReceivablesSum;
   const projectedExpense = totalPaid + pendingExpensesSum;
   const projectedBalance = projectedIncome - projectedExpense;
-  const committedPct = projectedIncome > 0 ? Math.min(100, Math.round((projectedExpense / projectedIncome) * 100)) : 0;
+  const committedPct = projectedIncome > 0 ? Math.round((projectedExpense / projectedIncome) * 100) : 0;
 
   // Gastos por Categoria (usa a categoria principal quando houver múltiplas tags e ignora créditos negativos na pizza)
   const categoryMap: Record<string, number> = {};
@@ -220,821 +160,409 @@ export const Dashboard: React.FC<DashboardProps> = ({
     const primaryTag = exp.tag.split(',')[0]?.trim() || 'Outros';
     categoryMap[primaryTag] = (categoryMap[primaryTag] || 0) + exp.value;
   });
-  const pieData = Object.entries(categoryMap)
+  const categories = Object.entries(categoryMap)
     .map(([name, value]) => ({ name, value: parseFloat(value.toFixed(2)) }))
     .sort((a, b) => b.value - a.value);
 
-  const recentExpenses = allExpenses.slice(0, 5);
+  return {
+    allExpenses,
+    allReceivablesList,
+    pendingExpensesList,
+    pendingReceivablesList,
+    pendingExpensesSum,
+    pendingReceivablesSum,
+    totalPaid,
+    totalIncome,
+    wesleyPaid,
+    luanaPaid,
+    reconciliationDiff,
+    projectedIncome,
+    projectedExpense,
+    projectedBalance,
+    committedPct,
+    categories
+  };
+};
 
-  if (loading && !data) {
-    return <LoadingState message="Carregando resumo do mês..." />;
+interface DetailRow {
+  key: string;
+  title: string;
+  meta: string;
+  value: number;
+}
+
+const DetailList: React.FC<{ title: string; total: number; rows: DetailRow[]; empty: string }> = ({ title, total, rows, empty }) => (
+  <section>
+    <div className="section-head" style={{ marginBottom: 0 }}>
+      <h2>{title}</h2>
+      <strong className="list-value">{formatBRL(total)}</strong>
+    </div>
+    {rows.length === 0 ? (
+      <p className="list-meta" style={{ padding: '8px 0' }}>{empty}</p>
+    ) : (
+      rows.map((row) => (
+        <div key={row.key} className="list-row">
+          <div style={{ minWidth: 0 }}>
+            <div className="list-title">{row.title}</div>
+            <div className="list-meta">{row.meta}</div>
+          </div>
+          <span className="list-value" style={{ color: row.value < 0 ? 'var(--color-success)' : undefined }}>
+            {formatBRL(row.value)}
+          </span>
+        </div>
+      ))
+    )}
+  </section>
+);
+
+const ruleRows = (rules: RawRecurringRule[], verb: string, fallbackOwner: string): DetailRow[] =>
+  rules.map((rule) => ({
+    key: String(rule.ID || rule.id),
+    title: String(rule.Descrição || rule.desc),
+    meta: `${verb} dia ${ruleDay(rule)} · ${rule.Dono || rule.dono || fallbackOwner}`,
+    value: ruleValue(rule)
+  }));
+
+export const Dashboard: React.FC<DashboardProps> = ({
+  url,
+  token,
+  selectedMonth,
+  onNavigate,
+  onSelectCategory,
+  onOpenQuickAdd
+}) => {
+  const [error, setError] = useState('');
+  const [breakdown, setBreakdown] = useState<'income' | 'expense' | null>(null);
+  const [loaded, setLoaded] = useState<{ month: string; data: MonthData } | null>(null);
+
+  useEffect(() => {
+    // `active` descarta a resposta de um mês que o usuário já deixou para trás
+    let active = true;
+    getMonthData(url, token, selectedMonth)
+      .then((data) => {
+        if (!active) return;
+        setError('');
+        setLoaded({ month: selectedMonth, data });
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Não foi possível carregar o mês. Verifique a conexão e tente de novo.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [url, token, selectedMonth]);
+
+  useEscape(() => setBreakdown(null));
+
+  const summary = useMemo(
+    () => (loaded?.month === selectedMonth ? summarize(loaded.data, selectedMonth) : null),
+    [loaded, selectedMonth]
+  );
+
+  if (error) {
+    return (
+      <div className="glass-card empty-state" role="alert">
+        <AlertCircle size={24} style={{ color: 'var(--color-danger)' }} />
+        {error}
+      </div>
+    );
   }
 
+  if (!summary) return <LoadingState message="Carregando o mês..." />;
+
+  const {
+    allExpenses,
+    allReceivablesList,
+    pendingExpensesList,
+    pendingReceivablesList,
+    pendingExpensesSum,
+    pendingReceivablesSum,
+    totalPaid,
+    totalIncome,
+    wesleyPaid,
+    luanaPaid,
+    reconciliationDiff,
+    projectedIncome,
+    projectedExpense,
+    projectedBalance,
+    committedPct,
+    categories
+  } = summary;
+
+  const categoryTotal = categories.reduce((acc, c) => acc + c.value, 0);
+  const bothPaid = wesleyPaid + luanaPaid;
+  const isIncome = breakdown === 'income';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-      {loading && <LoadingState compact message="Atualizando dados..." />}
-      {error && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          background: 'var(--color-danger-glow)',
-          border: '1px solid #FECACA',
-          borderRadius: '12px',
-          padding: '12px 16px',
-          color: 'var(--color-danger)',
-          fontSize: '0.9rem'
-        }}>
-          <AlertCircle size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Hero Summary Card */}
-      <section className="glass-card" style={{ padding: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
-          <div>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Saldo previsto do mês
-            </span>
-            <div style={{
-              fontSize: '2.1rem',
-              fontWeight: 800,
-              fontFamily: 'var(--font-title)',
-              color: projectedBalance >= 0 ? 'var(--text-title)' : 'var(--color-danger)',
-              letterSpacing: '-0.03em',
-              marginTop: '2px'
-            }}>
-              {formatBRL(projectedBalance)}
-            </div>
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Realizado até agora: <strong style={{ color: 'var(--text-main)' }}>{formatBRL(totalIncome - totalPaid)}</strong>
-            </span>
-          </div>
-
-          {onOpenQuickAdd && (
-            <button
-              type="button"
-              className="btn btn-primary desktop-only"
-              onClick={onOpenQuickAdd}
-              style={{ width: 'auto', padding: '10px 16px', fontSize: '0.88rem' }}
-            >
-              <Plus size={17} />
-              Novo lançamento
-            </button>
-          )}
+    <div className="stack">
+      <section className="hero">
+        <div className="hero-label">{projectedBalance >= 0 ? 'Deve sobrar neste mês' : 'Deve faltar neste mês'}</div>
+        <div className={`hero-value${projectedBalance < 0 ? ' is-negative' : ''}`}>{formatBRL(Math.abs(projectedBalance))}</div>
+        <div className="hero-note">
+          Realizado até agora:{' '}
+          <span className={totalIncome - totalPaid < 0 ? 'is-negative' : undefined}>{formatBRL(totalIncome - totalPaid)}</span>
         </div>
 
-        {/* Income vs Expense bar (clicáveis para visão expandida) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px' }}>
-          <button
-            type="button"
-            onClick={() => setExpandedBreakdown('income')}
-            style={{
-              background: 'var(--color-primary-soft)',
-              borderRadius: '12px',
-              padding: '14px 16px',
-              border: '1px solid transparent',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              cursor: 'pointer',
-              textAlign: 'left',
-              width: '100%',
-              transition: 'border-color 0.15s ease, transform 0.1s ease'
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--color-primary)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent'; }}
-          >
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)' }}>
-                <TrendingUp size={15} /> Receitas
-              </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-title)', marginTop: '4px' }}>
-                {formatBRL(projectedIncome)}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {formatBRL(totalIncome)} recebido · {formatBRL(pendingReceivablesSum)} previsto
-              </div>
-            </div>
-            <ChevronRight size={18} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+        <div className="hero-flows">
+          <button type="button" className="hero-flow" onClick={() => setBreakdown('income')}>
+            <span>
+              <span className="flow-label" style={{ color: 'var(--hero-in)' }}>
+                <ArrowDownLeft size={16} /> Entradas
+              </span>
+              <strong>{formatBRL(projectedIncome)}</strong>
+              <small>{pendingReceivablesSum > 0 ? `${formatBRL(pendingReceivablesSum)} a receber` : 'Tudo recebido'}</small>
+            </span>
+            <ChevronRight size={18} />
           </button>
-
-          <button
-            type="button"
-            onClick={() => setExpandedBreakdown('expense')}
-            style={{
-              background: 'var(--color-danger-glow)',
-              borderRadius: '12px',
-              padding: '14px 16px',
-              border: '1px solid transparent',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              cursor: 'pointer',
-              textAlign: 'left',
-              width: '100%',
-              transition: 'border-color 0.15s ease, transform 0.1s ease'
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--color-danger)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent'; }}
-          >
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-danger)' }}>
-                <TrendingDown size={15} /> Despesas
-              </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-title)', marginTop: '4px' }}>
-                {formatBRL(projectedExpense)}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {formatBRL(totalPaid)} pago · {formatBRL(pendingExpensesSum)} pendente
-              </div>
-            </div>
-            <ChevronRight size={18} style={{ color: 'var(--color-danger)', flexShrink: 0 }} />
+          <button type="button" className="hero-flow" onClick={() => setBreakdown('expense')}>
+            <span>
+              <span className="flow-label" style={{ color: 'var(--hero-out)' }}>
+                <ArrowUpRight size={16} /> Saídas
+              </span>
+              <strong>{formatBRL(projectedExpense)}</strong>
+              <small>{pendingExpensesSum > 0 ? `${formatBRL(pendingExpensesSum)} a pagar` : 'Tudo pago'}</small>
+            </span>
+            <ChevronRight size={18} />
           </button>
         </div>
 
-        {/* Commitment Progress */}
         {projectedIncome > 0 && (
-          <div style={{ marginTop: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '6px' }}>
-              <span>Comprometimento da receita</span>
-              <strong style={{ color: committedPct > 90 ? 'var(--color-danger)' : 'var(--text-main)' }}>{committedPct}%</strong>
+          <div className="hero-meter">
+            <div className="meter">
+              <span
+                style={{
+                  width: `${Math.min(100, Math.max(0, committedPct))}%`,
+                  background: committedPct > 90 ? 'var(--hero-out)' : '#FFFFFF'
+                }}
+              />
             </div>
-            <div style={{ height: '7px', background: 'var(--bg-tertiary)', borderRadius: '999px', overflow: 'hidden' }}>
-              <div style={{
-                width: `${committedPct}%`,
-                height: '100%',
-                borderRadius: '999px',
-                background: committedPct > 90 ? 'var(--color-danger)' : committedPct > 75 ? 'var(--color-warning)' : 'var(--color-primary)',
-                transition: 'width 0.35s ease'
-              }} />
-            </div>
+            <span>{committedPct}% da renda comprometida</span>
           </div>
         )}
       </section>
 
-      {/* Quick Action Cards: Pending Recurring + Couple Balance + Investments */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
-        {/* Pending Recurring */}
-        <div
-          className="glass-card"
-          onClick={() => onNavigate && onNavigate('recurring')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '14px',
-            cursor: onNavigate ? 'pointer' : 'default',
-            padding: '18px 20px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: pendingExpensesList.length > 0 ? 'var(--color-warning-soft)' : 'var(--color-primary-soft)',
-              color: pendingExpensesList.length > 0 ? 'var(--color-warning)' : 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              {pendingExpensesList.length > 0 ? <CalendarClock size={21} /> : <CheckCircle2 size={21} />}
-            </div>
-            <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Contas recorrentes
-              </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
-                {pendingExpensesList.length > 0
-                  ? `${pendingExpensesList.length} pendente${pendingExpensesList.length > 1 ? 's' : ''} (${formatBRL(pendingExpensesSum)})`
-                  : 'Tudo pago neste mês'}
-              </div>
-            </div>
+      <div className="two-col">
+        <section className="glass-card">
+          <div className="section-head">
+            <h2>Contas a pagar</h2>
+            <button type="button" className="text-btn" onClick={() => onNavigate('recurring')}>
+              {pendingExpensesList.length > 3 ? `Ver as ${pendingExpensesList.length}` : 'Ver contas'}
+              <ChevronRight size={15} />
+            </button>
           </div>
-          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
-        </div>
-
-        {/* Couple Balance */}
-        <div
-          className="glass-card"
-          onClick={() => onNavigate && onNavigate('settlement')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '14px',
-            cursor: onNavigate ? 'pointer' : 'default',
-            padding: '18px 20px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: 'var(--bg-tertiary)',
-              color: 'var(--text-title)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              <Scale size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Acerto do casal
-              </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
-                {Math.abs(reconciliationDiff) < 0.01
-                  ? 'Contas equilibradas'
-                  : reconciliationDiff > 0
-                    ? `Luana deve ${formatBRL(reconciliationDiff)}`
-                    : `Wesley deve ${formatBRL(Math.abs(reconciliationDiff))}`}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Wesley {formatBRL(wesleyPaid)} · Luana {formatBRL(luanaPaid)}
-              </div>
-            </div>
-          </div>
-          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
-        </div>
-
-        {/* Investments Shortcut */}
-        <div
-          className="glass-card"
-          onClick={() => onNavigate && onNavigate('investments')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '14px',
-            cursor: onNavigate ? 'pointer' : 'default',
-            padding: '18px 20px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: 'var(--color-primary-soft)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              <TrendingUp size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Reserva &amp; Investimentos
-              </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
-                Gerenciar reserva
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Saldo atual, meta e projeção 1/5/10 anos
-              </div>
-            </div>
-          </div>
-          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
-        </div>
-
-        {/* QR Code Receipt Scanner Shortcut */}
-        <div
-          className="glass-card"
-          onClick={() => onNavigate && onNavigate('scanner')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '14px',
-            cursor: onNavigate ? 'pointer' : 'default',
-            padding: '18px 20px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: 'var(--color-primary-soft)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              <QrCode size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Cupom Fiscal
-              </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-title)' }}>
-                Escanear QR Code
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Itens de mercado e gráficos
-              </div>
-            </div>
-          </div>
-          {onNavigate && <ArrowRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
-        </div>
-      </div>
-
-      {/* Bottom Grid: Categories + Recent Transactions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '14px' }}>
-        {/* Categories */}
-        <section className="glass-card" style={{ padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <h3 style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <PieChartIcon size={18} style={{ color: 'var(--color-primary)' }} />
-              Gastos por categoria
-            </h3>
-            {totalPaid > 0 && (
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {formatBRL(totalPaid)}
-              </span>
-            )}
-          </div>
-
-          {pieData.length === 0 ? (
-            <div style={{ padding: '32px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              Nenhuma despesa lançada neste mês ainda.
+          {pendingExpensesList.length === 0 ? (
+            <div className="empty-state">
+              <CheckCircle2 size={24} style={{ color: 'var(--color-success)' }} />
+              Nenhuma conta pendente neste mês.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ width: '100%', height: '180px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={52}
-                      outerRadius={76}
-                      paddingAngle={3}
-                      dataKey="value"
-                      onClick={(entry: { name?: string }) => {
-                        if (entry?.name && onSelectCategory) {
-                          onSelectCategory(entry.name);
-                        }
-                      }}
-                    >
-                      {pieData.map((_entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                          style={{ cursor: onSelectCategory ? 'pointer' : 'default' }}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(val: unknown) => formatBRL(Number(val) || 0)}
-                      contentStyle={{
-                        backgroundColor: 'var(--bg-secondary)',
-                        borderColor: 'var(--border-glass)',
-                        color: 'var(--text-title)',
-                        borderRadius: '10px',
-                        boxShadow: 'var(--shadow-md)',
-                        fontSize: '0.85rem'
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+            pendingExpensesList.slice(0, 3).map((rule) => (
+              <div key={rule.ID || rule.id} className="list-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                  <span className="day-chip">
+                    <small>dia</small>
+                    {ruleDay(rule)}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="list-title truncate">{rule.Descrição || rule.desc}</div>
+                    <div className="list-meta">{rule.Dono || rule.dono || 'Compartilhado'}</div>
+                  </div>
+                </div>
+                <span className="list-value">{formatBRL(ruleValue(rule))}</span>
               </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {pieData.slice(0, 6).map((item, idx) => {
-                  const pct = totalPaid > 0 ? Math.round((item.value / totalPaid) * 100) : 0;
-                  return (
-                    <button
-                      key={item.name}
-                      type="button"
-                      onClick={() => onSelectCategory && onSelectCategory(item.name)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: '0.86rem',
-                        width: '100%',
-                        padding: '6px 8px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: 'transparent',
-                        cursor: onSelectCategory ? 'pointer' : 'default',
-                        transition: 'background-color 0.15s ease'
-                      }}
-                      onMouseEnter={(e) => { if (onSelectCategory) e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                          width: '10px',
-                          height: '10px',
-                          borderRadius: '3px',
-                          background: COLORS[idx % COLORS.length],
-                          flexShrink: 0
-                        }} />
-                        <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>{item.name}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{pct}%</span>
-                        <strong style={{ color: 'var(--text-title)' }}>{formatBRL(item.value)}</strong>
-                        {onSelectCategory && <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            ))
           )}
         </section>
 
-        {/* Recent Transactions */}
-        <section className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <h3 style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ReceiptText size={18} style={{ color: 'var(--color-primary)' }} />
-              Últimos lançamentos
-            </h3>
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('history')}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--color-primary)',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}
-              >
-                Ver tudo <ArrowRight size={14} />
-              </button>
-            )}
+        <button type="button" className="glass-card card-link" onClick={() => onNavigate('settlement')}>
+          <div className="section-head" style={{ width: '100%' }}>
+            <h2>Acerto do casal</h2>
+            <span className="text-btn">
+              Ver acerto <ChevronRight size={15} />
+            </span>
           </div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-title)', letterSpacing: '-0.02em' }}>
+            {Math.abs(reconciliationDiff) < 0.01
+              ? 'Vocês estão quites'
+              : `${reconciliationDiff > 0 ? 'Luana' : 'Wesley'} deve ${formatBRL(Math.abs(reconciliationDiff))}`}
+          </div>
+          <div className="list-meta">Inclui gastos de um pagos no cartão do outro</div>
 
-          {recentExpenses.length === 0 ? (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '28px 12px',
-              gap: '12px',
-              textAlign: 'center'
-            }}>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                Nenhum lançamento registrado neste mês.
-              </p>
-              {onOpenQuickAdd && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onOpenQuickAdd}
-                  style={{ width: 'auto', padding: '8px 14px', fontSize: '0.85rem' }}
-                >
-                  <Plus size={15} /> Fazer primeiro lançamento
-                </button>
+          <div style={{ width: '100%', marginTop: 'auto', paddingTop: '20px' }}>
+            <div className="meter" style={{ height: '12px', gap: '2px' }}>
+              {bothPaid > 0 && (
+                <>
+                  <span style={{ width: `${(wesleyPaid / bothPaid) * 100}%`, background: 'var(--brand-a)' }} />
+                  <span style={{ flex: 1, background: 'var(--brand-b)' }} />
+                </>
               )}
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {recentExpenses.map((exp) => {
-                const formattedDate = exp.dateStr ? exp.dateStr.split('-').reverse().slice(0, 2).join('/') : '';
-                return (
-                  <div
-                    key={exp.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: 'var(--bg-primary)',
-                      gap: '12px'
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{
-                        fontSize: '0.9rem',
-                        fontWeight: 600,
-                        color: 'var(--text-title)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis'
-                      }}>
-                        {exp.description}
-                      </div>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                        {formattedDate} · {exp.tag} · {exp.paymentMethod}
-                      </div>
-                    </div>
-                    <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.92rem', flexShrink: 0 }}>
-                      {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
-                    </strong>
-                  </div>
-                );
-              })}
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: '10px' }}>
+              <div>
+                <div className="list-meta" style={{ color: 'var(--color-wesley)', fontWeight: 600 }}>Wesley pagou</div>
+                <div className="list-title">{formatBRL(wesleyPaid)}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div className="list-meta" style={{ color: 'var(--color-luana)', fontWeight: 600 }}>Luana pagou</div>
+                <div className="list-title">{formatBRL(luanaPaid)}</div>
+              </div>
             </div>
+          </div>
+        </button>
+      </div>
+
+      <nav className="shortcuts" aria-label="Atalhos">
+        <button type="button" className="shortcut" onClick={() => onNavigate('scanner')}>
+          <QrCode size={18} /> Ler cupom
+        </button>
+        <button type="button" className="shortcut" onClick={() => onNavigate('import')}>
+          <Upload size={18} /> Importar
+        </button>
+        <button type="button" className="shortcut" onClick={() => onNavigate('investments')}>
+          <PiggyBank size={18} /> Reserva
+        </button>
+        <button type="button" className="shortcut" onClick={() => onNavigate('budget')}>
+          <Target size={18} /> Orçamento
+        </button>
+      </nav>
+
+      <div className="two-col">
+        <section className="glass-card">
+          <div className="section-head">
+            <h2>Para onde foi</h2>
+            {categoryTotal > 0 && <span className="list-meta">{formatBRL(categoryTotal)}</span>}
+          </div>
+          {categories.length === 0 ? (
+            <div className="empty-state">As categorias aparecem aqui depois do primeiro gasto do mês.</div>
+          ) : (
+            categories.slice(0, 7).map((item) => (
+              <button key={item.name} type="button" className="category-row" onClick={() => onSelectCategory(item.name)}>
+                <span style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span className="list-title truncate">{item.name}</span>
+                  <span className="list-value">
+                    <span className="list-meta" style={{ marginRight: '10px', fontWeight: 500 }}>
+                      {Math.round((item.value / categoryTotal) * 100)}%
+                    </span>
+                    {formatBRL(item.value)}
+                  </span>
+                </span>
+                <span className="meter">
+                  <span
+                    style={{
+                      width: `${(item.value / categories[0].value) * 100}%`,
+                      borderRadius: '999px',
+                      background: 'var(--color-primary)'
+                    }}
+                  />
+                </span>
+              </button>
+            ))
+          )}
+        </section>
+
+        <section className="glass-card">
+          <div className="section-head">
+            <h2>Últimos lançamentos</h2>
+            <button type="button" className="text-btn" onClick={() => onNavigate('history')}>
+              Ver extrato <ChevronRight size={15} />
+            </button>
+          </div>
+          {allExpenses.length === 0 ? (
+            <div className="empty-state">
+              Nenhum gasto lançado neste mês.
+              <button type="button" className="btn btn-secondary" onClick={onOpenQuickAdd} style={{ width: 'auto' }}>
+                <Plus size={16} /> Fazer o primeiro
+              </button>
+            </div>
+          ) : (
+            allExpenses.slice(0, 6).map((exp) => (
+              <div key={exp.id} className="list-row">
+                <div style={{ minWidth: 0 }}>
+                  <div className="list-title truncate">{exp.description}</div>
+                  <div className="list-meta truncate">
+                    {formatDay(exp.dateStr)} · {exp.tag} · {exp.paymentMethod}
+                  </div>
+                </div>
+                <span className="list-value" style={{ color: exp.value < 0 ? 'var(--color-success)' : undefined }}>
+                  {formatBRL(exp.value)}
+                </span>
+              </div>
+            ))
           )}
         </section>
       </div>
 
-      {/* Modal: Visão Expandida de Receitas ou Despesas */}
-      {expandedBreakdown && (
+      {breakdown && (
         <div
           className="modal-backdrop"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setExpandedBreakdown(null);
+            if (e.target === e.currentTarget) setBreakdown(null);
           }}
         >
-          <div className="modal-sheet" style={{ maxWidth: '640px', padding: '24px' }}>
-            {/* Header */}
+          <div
+            className="modal-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isIncome ? 'Entradas do mês' : 'Saídas do mês'}
+            style={{ maxWidth: '600px', padding: '24px' }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '18px' }}>
               <div>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: expandedBreakdown === 'income' ? 'var(--color-primary)' : 'var(--color-danger)',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em'
-                }}>
-                  {expandedBreakdown === 'income' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-                  {expandedBreakdown === 'income' ? 'Detalhamento de Receitas' : 'Detalhamento de Despesas'}
+                <div className="flow-label" style={{ color: isIncome ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                  {isIncome ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+                  {isIncome ? 'Entradas do mês' : 'Saídas do mês'}
                 </div>
-                <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--text-title)', fontFamily: 'var(--font-title)', marginTop: '2px' }}>
-                  {formatBRL(expandedBreakdown === 'income' ? projectedIncome : projectedExpense)}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  {expandedBreakdown === 'income'
-                    ? `${formatBRL(totalIncome)} recebido (${allReceivablesList.length}) · ${formatBRL(pendingReceivablesSum)} previsto (${pendingReceivablesList.length})`
-                    : `${formatBRL(totalPaid)} pago/lançado (${allExpenses.length}) · ${formatBRL(pendingExpensesSum)} pendente (${pendingExpensesList.length})`}
+                <div style={{ fontSize: '1.9rem', fontWeight: 700, color: 'var(--text-title)', fontFamily: 'var(--font-title)', letterSpacing: '-0.03em' }}>
+                  {formatBRL(isIncome ? projectedIncome : projectedExpense)}
                 </div>
               </div>
-
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setExpandedBreakdown(null)}
-                aria-label="Fechar"
-                style={{ width: '34px', height: '34px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
+              <button type="button" className="icon-btn" onClick={() => setBreakdown(null)} aria-label="Fechar">
                 <X size={20} />
               </button>
             </div>
 
-            {expandedBreakdown === 'income' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                {/* Receitas Recebidas */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-primary)' }}>
-                      Recebidos / Lançados ({allReceivablesList.length})
-                    </h4>
-                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-primary)' }}>{formatBRL(totalIncome)}</strong>
-                  </div>
-
-                  {allReceivablesList.length === 0 ? (
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
-                      Nenhum recebimento lançado neste mês.
-                    </p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {allReceivablesList.map((rec) => {
-                        const dt = rec.dateStr ? rec.dateStr.split('-').reverse().slice(0, 2).join('/') : '--/--';
-                        return (
-                          <div key={rec.id} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                            padding: '10px 12px',
-                            borderRadius: '10px',
-                            background: 'var(--bg-primary)',
-                            border: '1px solid var(--border-glass)'
-                          }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
-                                {rec.description}
-                              </div>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                {dt} · {rec.tag} · {rec.owner}
-                              </div>
-                            </div>
-                            <strong style={{ color: 'var(--color-primary)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
-                              {formatBRL(rec.value)}
-                            </strong>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Receitas Previstas (Pendentes Recorrentes) */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-warning)' }}>
-                      Previstos / Pendentes ({pendingReceivablesList.length})
-                    </h4>
-                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-warning)' }}>{formatBRL(pendingReceivablesSum)}</strong>
-                  </div>
-
-                  {pendingReceivablesList.length === 0 ? (
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
-                      Nenhum recebimento recorrente pendente.
-                    </p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {pendingReceivablesList.map((rule) => {
-                        const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
-                        const valNum = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0;
-                        const dayVal = rule.DiaRecebimento || rule['Dia Recebimento'] || 10;
-                        const owner = rule.Dono || rule.dono || 'Wesley';
-                        return (
-                          <div key={rule.ID || rule.id} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                            padding: '10px 12px',
-                            borderRadius: '10px',
-                            background: 'var(--bg-primary)',
-                            border: '1px dashed var(--border-active)'
-                          }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
-                                {rule.Descrição || rule.desc}
-                              </div>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                Previsto dia {dayVal} · {owner}
-                              </div>
-                            </div>
-                            <strong style={{ color: 'var(--text-main)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
-                              {formatBRL(valNum)}
-                            </strong>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                {/* Despesas Pagas / Lançadas */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-danger)' }}>
-                      Pagas / Lançadas ({allExpenses.length})
-                    </h4>
-                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-danger)' }}>{formatBRL(totalPaid)}</strong>
-                  </div>
-
-                  {allExpenses.length === 0 ? (
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
-                      Nenhuma despesa lançada neste mês.
-                    </p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {allExpenses.map((exp) => {
-                        const dt = exp.dateStr ? exp.dateStr.split('-').reverse().slice(0, 2).join('/') : '--/--';
-                        return (
-                          <div key={exp.id} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                            padding: '10px 12px',
-                            borderRadius: '10px',
-                            background: 'var(--bg-primary)',
-                            border: '1px solid var(--border-glass)'
-                          }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
-                                {exp.description}
-                                {exp.value < 0 && (
-                                  <span style={{
-                                    marginLeft: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 700,
-                                    padding: '2px 6px',
-                                    borderRadius: '999px',
-                                    background: 'var(--color-primary-soft)',
-                                    color: 'var(--color-primary)'
-                                  }}>
-                                    Crédito
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                {dt} · {exp.tag} · {exp.paymentMethod} · {exp.listOwner}
-                              </div>
-                            </div>
-                            <strong style={{
-                              color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)',
-                              fontSize: '0.92rem',
-                              whiteSpace: 'nowrap'
-                            }}>
-                              {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
-                            </strong>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Despesas Pendentes (Recorrentes) */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-warning)' }}>
-                      Recorrentes Pendentes ({pendingExpensesList.length})
-                    </h4>
-                    <strong style={{ fontSize: '0.86rem', color: 'var(--color-warning)' }}>{formatBRL(pendingExpensesSum)}</strong>
-                  </div>
-
-                  {pendingExpensesList.length === 0 ? (
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '10px 0' }}>
-                      Nenhuma conta recorrente pendente neste mês.
-                    </p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {pendingExpensesList.map((rule) => {
-                        const valRaw = rule.ValorEstimado || rule['Valor Estimado'] || 0;
-                        const valNum = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw)) || 0;
-                        const dayVal = rule.DiaVencimento || rule['Dia Vencimento'] || 10;
-                        const owner = rule.Dono || rule.dono || 'Compartilhado';
-                        return (
-                          <div key={rule.ID || rule.id} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                            padding: '10px 12px',
-                            borderRadius: '10px',
-                            background: 'var(--bg-primary)',
-                            border: '1px dashed var(--border-active)'
-                          }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-title)', wordBreak: 'break-word' }}>
-                                {rule.Descrição || rule.desc}
-                              </div>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                Vence dia {dayVal} · {owner}
-                              </div>
-                            </div>
-                            <strong style={{ color: 'var(--text-main)', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
-                              {formatBRL(valNum)}
-                            </strong>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Footer Actions */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '20px', paddingTop: '14px', borderTop: '1px solid var(--border-glass)' }}>
-              {onNavigate ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setExpandedBreakdown(null);
-                    onNavigate('recurring');
-                  }}
-                  style={{ width: 'auto', padding: '8px 14px', fontSize: '0.84rem' }}
-                >
-                  Ir para Recorrentes
-                </button>
-              ) : <div />}
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setExpandedBreakdown(null)}
-                style={{ width: 'auto', padding: '8px 18px', fontSize: '0.84rem' }}
-              >
-                Fechar
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+              {isIncome ? (
+                <>
+                  <DetailList
+                    title="A receber"
+                    total={pendingReceivablesSum}
+                    rows={ruleRows(pendingReceivablesList, 'Previsto', 'Wesley')}
+                    empty="Nenhum recebimento pendente."
+                  />
+                  <DetailList
+                    title="Recebido"
+                    total={totalIncome}
+                    rows={allReceivablesList.map((rec) => ({
+                      key: rec.id,
+                      title: rec.description,
+                      meta: `${formatDay(rec.dateStr)} · ${rec.tag} · ${rec.owner}`,
+                      value: rec.value
+                    }))}
+                    empty="Nenhum recebimento lançado neste mês."
+                  />
+                </>
+              ) : (
+                <>
+                  <DetailList
+                    title="A pagar"
+                    total={pendingExpensesSum}
+                    rows={ruleRows(pendingExpensesList, 'Vence', 'Compartilhado')}
+                    empty="Nenhuma conta pendente neste mês."
+                  />
+                  <DetailList
+                    title="Pago"
+                    total={totalPaid}
+                    rows={allExpenses.map((exp) => ({
+                      key: exp.id,
+                      title: exp.description,
+                      meta: `${formatDay(exp.dateStr)} · ${exp.tag} · ${exp.paymentMethod} · ${exp.listOwner}`,
+                      value: exp.value
+                    }))}
+                    empty="Nenhuma despesa lançada neste mês."
+                  />
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -18,24 +18,9 @@ import { getInvoiceCycleRange, getInvoiceDueMonthForPurchase } from '../utils/ca
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
-import {
-  Calendar,
-  CreditCard,
-  Users,
-  User,
-  Trash2,
-  Edit2,
-  AlertCircle,
-  CheckCircle2,
-  Plus,
-  Minus,
-  X,
-  Tag as TagIcon,
-  FileText,
-  Wifi,
-  Settings2,
-  Check
-} from 'lucide-react';
+import { Calendar, CreditCard, Users, User, Trash2, Edit2, AlertCircle, Plus, Minus, X, Tag as TagIcon, FileText, Wifi, Settings2, Check } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 interface CardInvoicePanelProps {
   url: string;
@@ -134,7 +119,6 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [installments, setInstallments] = useState('2');
   const [subCardHolder, setSubCardHolder] = useState<'Wesley' | 'Luana'>(currentUser);
   const [submitting, setSubmitting] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
 
   // Modal editar lançamento
   const [editingExpense, setEditingExpense] = useState<NormalizedExpense | null>(null);
@@ -332,7 +316,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           has_additional_luana: cardHasAdditional,
           anticipate_weekend_closing: cardAnticipateWeekend
         });
-        setToastMessage(`Cartão "${clean}" atualizado!`);
+        notify.success(`Cartão "${clean}" atualizado!`);
       } else {
         const created = await addCreditCard({
           name: clean,
@@ -346,10 +330,9 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         if (created.card) {
           setSelectedCardId(created.card.id);
         }
-        setToastMessage(`Cartão "${clean}" cadastrado!`);
+        notify.success(`Cartão "${clean}" cadastrado!`);
       }
       setShowCardModal(false);
-      setTimeout(() => setToastMessage(''), 3000);
       await loadCardsAndTags();
     } catch (err) {
       setCardModalError(
@@ -375,8 +358,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     try {
       await updateCreditCard(editingCard.id, { active: false });
       setShowCardModal(false);
-      setToastMessage(`Cartão "${editingCard.name}" inativado.`);
-      setTimeout(() => setToastMessage(''), 3000);
+      notify.success(`Cartão "${editingCard.name}" inativado.`);
       await loadCardsAndTags();
     } catch (err) {
       setCardModalError(err instanceof Error ? err.message : 'Erro ao inativar cartão.');
@@ -389,21 +371,21 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!description.trim()) {
-      alert('Por favor, digite uma descrição.');
+      notify.error('Por favor, digite uma descrição.');
       return;
     }
     const parsedValue = parseFloat(value);
     if (isNaN(parsedValue) || parsedValue <= 0) {
-      alert('Por favor, digite um valor válido.');
+      notify.error('Por favor, digite um valor válido.');
       return;
     }
     if (!date) {
-      alert('Por favor, insira uma data.');
+      notify.error('Por favor, insira uma data.');
       return;
     }
     const parsedInstallments = parseInt(installments, 10);
     if (!isCredit && isInstallment && (isNaN(parsedInstallments) || parsedInstallments < 2)) {
-      alert('O número de parcelas deve ser no mínimo 2.');
+      notify.error('O número de parcelas deve ser no mínimo 2.');
       return;
     }
 
@@ -462,7 +444,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
       await addExpenses(url, token, `Despesas [${targetOwner}]`, generatedExpenses);
 
-      setToastMessage(
+      notify.success(
         isCredit
           ? 'Crédito / Cashback lançado na fatura!'
           : isInstallment
@@ -479,10 +461,9 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       setIsInstallment(false);
       setInstallments('2');
       setIsFormOpen(false);
-      setTimeout(() => setToastMessage(''), 3000);
       await fetchWalletData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao cadastrar lançamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao cadastrar lançamento.');
     } finally {
       setSubmitting(false);
     }
@@ -504,7 +485,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
     if (!editingExpense) return;
     const parsedVal = parseFloat(editValue);
     if (isNaN(parsedVal) || parsedVal <= 0) {
-      alert('Por favor, digite um valor válido.');
+      notify.error('Por favor, digite um valor válido.');
       return;
     }
     const finalEditVal = editIsCredit ? -Math.abs(parsedVal) : Math.abs(parsedVal);
@@ -547,11 +528,10 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
       }
 
       setEditingExpense(null);
-      setToastMessage('Lançamento atualizado!');
-      setTimeout(() => setToastMessage(''), 3000);
+      notify.success('Lançamento atualizado!');
       await fetchWalletData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao atualizar lançamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao atualizar lançamento.');
     } finally {
       setSaving(false);
     }
@@ -573,11 +553,10 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         await deleteExpense(url, token, tabName, deletingExpense.id);
       }
       setDeletingExpense(null);
-      setToastMessage('Lançamento excluído!');
-      setTimeout(() => setToastMessage(''), 3000);
+      notify.success('Lançamento excluído!');
       await fetchWalletData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao excluir lançamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao excluir lançamento.');
     } finally {
       setRemoving(false);
     }
@@ -609,36 +588,12 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Toast */}
-      {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          backgroundColor: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          borderRadius: '12px',
-          padding: '10px 18px',
-          color: 'var(--color-primary)',
-          boxShadow: 'var(--shadow-lg)',
-          zIndex: 2000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '0.88rem',
-          fontWeight: 600
-        }}>
-          <CheckCircle2 size={17} />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Cabeçalho da Wallet + Total Geral */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <span style={{ fontSize: '0.78rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-            Visão Geral · Todas as Faturas
+          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+            Total das faturas do mês
           </span>
           <div style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text-title)', fontFamily: 'var(--font-title)' }}>
             {formatBRL(walletGrandTotal)}
@@ -741,7 +696,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
               {/* Center: Fatura Total */}
               <div>
-                <div style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: '0.7rem', opacity: 0.8 }}>
                   Fatura do mês
                 </div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
@@ -757,43 +712,6 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
             </button>
           );
         })}
-
-        {/* Card "+ Novo Cartão" */}
-        <button
-          type="button"
-          onClick={handleOpenNewCard}
-          style={{
-            flex: '0 0 auto',
-            width: '170px',
-            height: '158px',
-            borderRadius: '18px',
-            border: '2px dashed var(--border-active)',
-            background: 'var(--bg-secondary)',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            scrollSnapAlign: 'start',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <div style={{
-            width: '38px',
-            height: '38px',
-            borderRadius: '12px',
-            background: 'var(--color-primary-soft)',
-            color: 'var(--color-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}>
-            <Plus size={20} />
-          </div>
-          <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>Novo Cartão</span>
-        </button>
       </div>
 
       {/* Cabeçalho do Cartão Selecionado */}
@@ -821,7 +739,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 background: 'var(--color-primary-soft)',
                 color: 'var(--color-primary)'
               }}>
-                Fatura agrupada (Wesley + Luana)
+                Wesley + Luana
               </span>
             )}
           </div>
@@ -854,7 +772,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           </div>
           <div className="glass-card" style={{ padding: '16px' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <User size={13} style={{ color: '#0284C7' }} /> Wesley
+              <User size={13} style={{ color: 'var(--color-wesley)' }} /> Wesley
             </span>
             <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-title)', marginTop: '4px' }}>
               {formatBRL(wesleySpent)}
@@ -862,7 +780,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           </div>
           <div className="glass-card" style={{ padding: '16px' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <User size={13} style={{ color: '#DB2777' }} /> Luana
+              <User size={13} style={{ color: 'var(--color-luana)' }} /> Luana
             </span>
             <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-title)', marginTop: '4px' }}>
               {formatBRL(luanaSpent)}
@@ -930,52 +848,16 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         {isFormOpen && (
           <form onSubmit={handleSubmit} style={{ padding: '0 20px 20px', borderTop: '1px solid var(--border-glass)' }}>
             {/* Tipo: Compra vs Crédito/Cashback */}
-            <div style={{
-              display: 'flex',
-              background: 'var(--bg-tertiary)',
-              borderRadius: '10px',
-              padding: '4px',
-              marginTop: '16px',
-              maxWidth: '380px'
-            }}>
-              <button
-                type="button"
-                onClick={() => setIsCredit(false)}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: !isCredit ? 'var(--color-primary)' : 'transparent',
-                  color: !isCredit ? 'var(--text-on-primary)' : 'var(--text-muted)',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                Compra
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCredit(true);
-                  setIsInstallment(false);
-                }}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: isCredit ? 'var(--color-primary)' : 'transparent',
-                  color: isCredit ? 'var(--text-on-primary)' : 'var(--text-muted)',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                Crédito / Cashback
-              </button>
-            </div>
+            <Segmented
+              label="Tipo de lançamento"
+              value={isCredit ? 'credit' : 'purchase'}
+              onChange={(next) => {
+                setIsCredit(next === 'credit');
+                if (next === 'credit') setIsInstallment(false);
+              }}
+              options={[{ value: 'purchase', label: 'Compra' }, { value: 'credit', label: 'Crédito / cashback' }]}
+              style={{ marginTop: '16px', maxWidth: '380px' }}
+            />
 
             {isCredit && (
               <div style={{
@@ -1188,18 +1070,18 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                           </span>
                         </td>
                         {selectedCard.has_additional_luana && (
-                          <td style={{ padding: '14px 18px', fontSize: '0.82rem', fontWeight: 600, color: isLuanaItem ? '#DB2777' : '#0284C7' }}>
+                          <td style={{ padding: '14px 18px', fontSize: '0.82rem', fontWeight: 600, color: isLuanaItem ? 'var(--color-luana)' : 'var(--color-wesley)' }}>
                             {isLuanaItem ? 'Luana' : 'Wesley'}
                           </td>
                         )}
                         <td style={{ padding: '14px 18px', fontSize: '0.82rem' }}>
                           {exp.isShared ? (
-                            <span style={{ color: 'var(--color-primary)', fontWeight: 500 }}>Compartilhado</span>
+                            <span style={{ color: 'var(--color-shared)', fontWeight: 500 }}>Compartilhado</span>
                           ) : (
                             <span style={{ color: 'var(--text-muted)' }}>Individual</span>
                           )}
                         </td>
-                        <td style={{ padding: '14px 18px', textAlign: 'right', fontWeight: 700, color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '14px 18px', textAlign: 'right', fontWeight: 700, color: exp.value < 0 ? 'var(--color-success)' : 'var(--text-title)', whiteSpace: 'nowrap' }}>
                           {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
                         </td>
                         <td style={{ padding: '14px 18px', textAlign: 'center' }}>
@@ -1264,7 +1146,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                           </span>
                         )}
                       </strong>
-                      <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
+                      <strong style={{ color: exp.value < 0 ? 'var(--color-success)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
                         {exp.value < 0 ? `- ${formatBRL(Math.abs(exp.value))}` : formatBRL(exp.value)}
                       </strong>
                     </div>
@@ -1275,11 +1157,11 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                         <span>·</span>
                         <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'var(--bg-tertiary)' }}>{exp.tag}</span>
                         {selectedCard.has_additional_luana && (
-                          <span style={{ color: isLuanaItem ? '#DB2777' : '#0284C7', fontWeight: 600 }}>
+                          <span style={{ color: isLuanaItem ? 'var(--color-luana)' : 'var(--color-wesley)', fontWeight: 600 }}>
                             {isLuanaItem ? 'Luana' : 'Wesley'}
                           </span>
                         )}
-                        {exp.isShared && <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Compartilhado</span>}
+                        {exp.isShared && <span style={{ color: 'var(--color-shared)', fontWeight: 600 }}>Compartilhado</span>}
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

@@ -128,7 +128,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
     }
     const isUp = variation > 0;
     return (
-      <span style={{ color: isUp ? 'var(--color-danger)' : 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: 600 }}>
+      <span style={{ color: isUp ? 'var(--color-danger)' : 'var(--color-success)', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: 600 }}>
         {isUp ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
         {isUp ? '+' : ''}{variation.toFixed(1)}%
       </span>
@@ -160,7 +160,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <h3 style={{ fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
             <BarChart2 size={18} style={{ color: 'var(--color-primary)' }} />
-            Evolução dos Últimos 12 Meses
+            Últimos 12 meses
           </h3>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
             <input
@@ -170,7 +170,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
               style={{ accentColor: 'var(--color-primary)', width: '16px', height: '16px', cursor: 'pointer' }}
             />
             <Users size={14} />
-            Segmentar por dono
+            Separar por pessoa
           </label>
         </div>
 
@@ -183,16 +183,17 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
         ) : (
           <div style={{ width: '100%', height: 320 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <BarChart data={barChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-glass)" vertical={false} />
                 <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} tickLine={false} />
-                <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} tickFormatter={(val) => `R$${val}`} />
+                <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} width={72} tickFormatter={(val) => `R$ ${Number(val).toLocaleString('pt-BR')}`} />
                 <Tooltip
+                  cursor={{ fill: 'var(--bg-tertiary)' }}
                   contentStyle={{
-                    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+                    backgroundColor: 'var(--bg-secondary)',
                     borderColor: 'var(--border-glass)',
                     borderRadius: '8px',
-                    color: '#fff',
+                    color: 'var(--text-title)',
                     fontSize: '0.8rem'
                   }}
                   formatter={(val: unknown) => formatBRL(Number(val || 0))}
@@ -200,8 +201,8 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
                 <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
                 {segmentByOwner ? (
                   <>
-                    <Bar dataKey="Wesley" fill="#00b4d8" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Luana" fill="#ff007f" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Wesley" fill="var(--color-wesley)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Luana" fill="var(--color-luana)" radius={[4, 4, 0, 0]} />
                   </>
                 ) : (
                   <Bar dataKey="Total" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
@@ -216,12 +217,12 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <h3 style={{ fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
           <BarChart2 size={18} style={{ color: 'var(--color-primary)' }} />
-          Comparar Duas Competências
+          Comparar dois meses
         </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Competência A</label>
+            <label className="form-label">Mês A</label>
             <input
               type="month"
               className="form-control"
@@ -230,7 +231,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
             />
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Competência B</label>
+            <label className="form-label">Mês B</label>
             <input
               type="month"
               className="form-control"
@@ -244,7 +245,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
           <div className="shimmer" style={{ height: '200px', borderRadius: '12px' }}></div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '480px' }}>
+            <table className="flush" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 'min(480px, 100%)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border-glass)', textAlign: 'left' }}>
                   <th style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Categoria</th>
@@ -257,7 +258,7 @@ export const ComparisonPanel: React.FC<ComparisonPanelProps> = ({ url, token }) 
                 {tagRows.length === 0 ? (
                   <tr>
                     <td colSpan={4} style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      Nenhuma despesa lançada nessas competências.
+                      Nenhuma despesa lançada nesses meses.
                     </td>
                   </tr>
                 ) : (

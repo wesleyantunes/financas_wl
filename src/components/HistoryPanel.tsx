@@ -16,26 +16,17 @@ import type { RawExpense, CreditCardItem } from '../services/api';
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
-import { 
-  Calendar, 
-  ChevronLeft, 
-  ChevronRight, 
-  Search, 
-  Trash2, 
-  Edit2, 
-  AlertCircle, 
-  Users, 
-  User, 
-  X,
-  Check
-} from 'lucide-react';
+import { Search, Trash2, Edit2, AlertCircle, Users, User, X, Check } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { useEscape } from '../utils/useEscape';
+import { Segmented } from './Segmented';
+import { useLatestRequest } from '../utils/useLatestRequest';
 
 interface HistoryPanelProps {
   url: string;
   token: string;
   currentUser: 'Wesley' | 'Luana';
-  selectedMonth?: string;
-  onMonthChange?: (month: string) => void;
+  selectedMonth: string;
   initialTagFilter?: string;
   onClearTagFilter?: () => void;
 }
@@ -57,22 +48,10 @@ interface NormalizedExpense {
 export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   url,
   token,
-  selectedMonth: controlledMonth,
-  onMonthChange,
+  selectedMonth,
   initialTagFilter = '',
   onClearTagFilter
 }) => {
-  const [internalMonth, setInternalMonth] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
-  });
-  const selectedMonth = controlledMonth || internalMonth;
-  const setSelectedMonth = (next: string) => {
-    if (onMonthChange) onMonthChange(next);
-    else setInternalMonth(next);
-  };
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -121,11 +100,14 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   const [deleteOption, setDeleteOption] = useState<'single' | 'future' | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  const beginRequest = useLatestRequest();
   const fetchExpenses = useCallback(async () => {
+    const isCurrent = beginRequest();
     setLoading(true);
     setError('');
     try {
       const res = await getMonthData(url, token, selectedMonth);
+      if (!isCurrent()) return;
       
       const parseList = (list: RawExpense[], owner: 'Wesley' | 'Luana', isExpenseType: boolean): NormalizedExpense[] => {
         return (list || []).map(exp => {
@@ -182,12 +164,13 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       setReceivables(combinedReceivables);
 
     } catch (err) {
+      if (!isCurrent()) return;
       const errMsg = err instanceof Error ? err.message : 'Erro ao carregar histórico.';
       setError(errMsg);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [url, token, selectedMonth]);
+  }, [beginRequest, url, token, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -202,30 +185,6 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       active = false;
     };
   }, [fetchExpenses]);
-
-  const handlePrevMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const date = new Date(y, m - 2, 1);
-    const ny = date.getFullYear();
-    const nm = String(date.getMonth() + 1).padStart(2, '0');
-    const next = `${ny}-${nm}`;
-    if (next < '2027-01') return;
-    setSelectedMonth(next);
-  };
-
-  const handleNextMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const date = new Date(y, m, 1);
-    const ny = date.getFullYear();
-    const nm = String(date.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
-  };
-
-  const getMonthName = (monthStr: string) => {
-    const [y, m] = monthStr.split('-').map(Number);
-    const date = new Date(y, m - 1, 1);
-    return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  };
 
   // Open forms/modals
   const handleOpenEdit = (exp: NormalizedExpense) => {
@@ -252,7 +211,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
     const parsedVal = parseFloat(editValue);
     if (isNaN(parsedVal) || parsedVal <= 0) {
-      alert('Por favor, digite um valor válido.');
+      notify.error('Por favor, digite um valor válido.');
       return;
     }
 
@@ -318,7 +277,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       setEditingExpense(null);
       await fetchExpenses();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao atualizar lançamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao atualizar lançamento.');
     } finally {
       setSaving(false);
     }
@@ -348,7 +307,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       setDeletingExpense(null);
       await fetchExpenses();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao excluir lançamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao excluir lançamento.');
     } finally {
       setRemoving(false);
     }
@@ -393,91 +352,27 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
     { wesleyTotal: 0, luanaTotal: 0, wesleyShared: 0, luanaShared: 0 }
   );
 
+  useEscape(() => {
+    setEditingExpense(null);
+    setDeletingExpense(null);
+  });
+
   return (
     <div style={{ width: '100%', maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       
       {/* Selector Despesas vs Recebimentos */}
-      <div style={{
-        display: 'flex',
-        backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '8px',
-        padding: '4px',
-        border: '1px solid var(--border-glass)',
-        width: '100%',
-        maxWidth: '400px',
-        margin: '0 auto'
-      }}>
-        <button
-          type="button"
-          onClick={() => {
-            setViewTab('expenses');
-            setOwnerFilter('Todos');
-          }}
-          style={{
-            flex: 1,
-            padding: '10px 16px',
-            borderRadius: '6px',
-            border: 'none',
-            backgroundColor: viewTab === 'expenses' ? 'var(--color-primary)' : 'transparent',
-            color: viewTab === 'expenses' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: '600',
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px'
-          }}
-        >
-          Despesas
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setViewTab('receivables');
-            setOwnerFilter('Todos');
-          }}
-          style={{
-            flex: 1,
-            padding: '10px 16px',
-            borderRadius: '6px',
-            border: 'none',
-            backgroundColor: viewTab === 'receivables' ? 'var(--color-primary)' : 'transparent',
-            color: viewTab === 'receivables' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: '600',
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px'
-          }}
-        >
-          Recebimentos
-        </button>
-      </div>
+      <Segmented
+        label="Tipo de lançamento"
+        value={viewTab}
+        onChange={(next) => {
+          setViewTab(next);
+          setOwnerFilter('Todos');
+        }}
+        options={[{ value: 'expenses', label: 'Despesas' }, { value: 'receivables', label: 'Recebimentos' }]}
+      />
 
       {/* Month Selector Card */}
-      <div className="glass-card" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '16px 20px',
-        backgroundColor: 'var(--bg-secondary)'
-      }}>
-        <button className="btn btn-secondary" onClick={handlePrevMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronLeft size={18} />
-        </button>
-        <h2 style={{ fontSize: '1.2rem', textTransform: 'capitalize', margin: 0, flex: 1, textAlign: 'center' }}>
-          <Calendar size={18} style={{ color: 'var(--color-primary)', marginRight: '8px', verticalAlign: 'middle' }} />
-          {getMonthName(selectedMonth)}
-        </h2>
-        <button className="btn btn-secondary" onClick={handleNextMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronRight size={18} />
-        </button>
-      </div>
+      
 
       {error && (
         <div style={{
@@ -501,37 +396,12 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       <div className="glass-card" style={{ padding: '16px 20px', display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
         
         {/* Owner segmented selector */}
-        <div style={{
-          display: 'flex',
-          gap: '4px',
-          background: 'var(--bg-primary)',
-          border: '1px solid var(--border-glass)',
-          borderRadius: '8px',
-          padding: '4px'
-        }}>
-          {(['Todos', 'Wesley', 'Luana'] as const).map(opt => {
-            const isActive = ownerFilter === opt;
-            return (
-              <button
-                key={opt}
-                onClick={() => setOwnerFilter(opt)}
-                style={{
-                  padding: '6px 16px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: isActive ? 'var(--color-primary)' : 'transparent',
-                  color: isActive ? 'var(--text-on-primary)' : 'var(--text-muted)',
-                  fontSize: '0.85rem',
-                  fontWeight: isActive ? 'bold' : 'normal',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                {opt}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          label="Filtrar por pessoa"
+          value={ownerFilter}
+          onChange={setOwnerFilter}
+          options={(['Todos', 'Wesley', 'Luana'] as const).map((opt) => ({ value: opt, label: opt }))}
+        />
 
         {/* Search bar */}
         <div style={{ position: 'relative', flex: '1', minWidth: '220px' }}>
@@ -539,7 +409,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
           <input
             type="text"
             className="form-control"
-            placeholder="Buscar por descrição ou tag..."
+            placeholder="Buscar por descrição ou categoria"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ paddingLeft: '40px', fontSize: '0.9rem' }}
@@ -587,11 +457,11 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       )}
 
       {/* Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '12px' }}>
+      <div className="stat-grid">
         {/* Wesley Stats */}
-        <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid hsl(200, 100%, 45%)' }}>
+        <div className="glass-card" style={{ padding: '16px' }}>
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <User size={14} style={{ color: 'hsl(200, 100%, 50%)' }} />
+            <User size={14} style={{ color: 'var(--color-wesley)' }} />
             <span>Total Wesley</span>
           </div>
           <strong style={{ fontSize: '1.4rem', color: 'var(--text-title)' }}>
@@ -605,9 +475,9 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
         </div>
 
         {/* Luana Stats */}
-        <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid hsl(330, 100%, 65%)' }}>
+        <div className="glass-card" style={{ padding: '16px' }}>
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <User size={14} style={{ color: 'hsl(330, 100%, 75%)' }} />
+            <User size={14} style={{ color: 'var(--color-luana)' }} />
             <span>Total Luana</span>
           </div>
           <strong style={{ fontSize: '1.4rem', color: 'var(--text-title)' }}>
@@ -621,17 +491,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
         </div>
 
         {/* Total General */}
-        <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--color-primary)' }}>
+        <div className="glass-card" style={{ padding: '16px' }}>
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Users size={14} style={{ color: 'var(--color-primary)' }} />
-            <span>Total Filtrado</span>
+            <span>Total dos dois</span>
           </div>
           <strong style={{ fontSize: '1.4rem', color: 'var(--text-title)' }}>
             R$ {(stats.wesleyTotal + stats.luanaTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </strong>
           {viewTab === 'expenses' && (
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Total Compartilhado: R$ {(stats.wesleyShared + stats.luanaShared).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              Compartilhado: R$ {(stats.wesleyShared + stats.luanaShared).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </div>
           )}
         </div>
@@ -677,7 +547,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                       <span style={{ 
                         fontSize: '0.8rem', 
                         fontWeight: 600, 
-                        color: exp.owner === 'Wesley' ? 'hsl(200, 100%, 75%)' : 'hsl(330, 100%, 75%)' 
+                        color: exp.owner === 'Wesley' ? 'var(--color-wesley)' : 'var(--color-luana)' 
                       }}>
                         {exp.owner}
                       </span>
@@ -702,7 +572,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     
                     {/* Category */}
                     <td style={{ padding: '12px 8px' }}>
-                      <span className="badge badge-individual" style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
+                      <span className="badge">
                         {exp.tag}
                       </span>
                     </td>
@@ -722,7 +592,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                             <Users size={10} /> Compartilhado
                           </span>
                         ) : (
-                          <span className="badge badge-individual" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <User size={10} /> Individual
                           </span>
                         )}
@@ -730,7 +600,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     )}
                     
                     {/* Value */}
-                    <td style={{ padding: '12px 8px', fontSize: '0.95rem', fontWeight: 'bold', color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '12px 8px', fontSize: '0.95rem', fontWeight: 'bold', color: exp.value < 0 ? 'var(--color-success)' : 'var(--text-title)', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </td>
                     
@@ -800,7 +670,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                         {exp.description}
                       </strong>
                     </div>
-                    <strong style={{ color: exp.value < 0 ? 'var(--color-primary)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
+                    <strong style={{ color: exp.value < 0 ? 'var(--color-success)' : 'var(--text-title)', fontSize: '0.94rem', whiteSpace: 'nowrap' }}>
                       {exp.value < 0 ? '- ' : ''}R$ {Math.abs(exp.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </strong>
                   </div>
@@ -810,10 +680,10 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                       <span>{formattedDate}</span>
                       <span>·</span>
                       <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'var(--bg-tertiary)' }}>{exp.tag}</span>
-                      <span style={{ color: exp.owner === 'Wesley' ? '#0284C7' : '#DB2777', fontWeight: 600 }}>{exp.owner}</span>
+                      <span style={{ color: exp.owner === 'Wesley' ? 'var(--color-wesley)' : 'var(--color-luana)', fontWeight: 600 }}>{exp.owner}</span>
                       {viewTab === 'expenses' && <span>· {exp.paymentMethod || 'Pix'}</span>}
                       {viewTab === 'expenses' && exp.isShared && (
-                        <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Compartilhado</span>
+                        <span style={{ color: 'var(--color-shared)', fontWeight: 600 }}>Compartilhado</span>
                       )}
                     </div>
 
@@ -846,20 +716,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
       {/* EDIT MODAL */}
       {editingExpense && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 2000
-        }}>
-          <div className="glass-card" style={{ width: '90%', maxWidth: '450px', padding: '24px', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-active)' }}>
+        <div className="modal-backdrop">
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '450px', padding: '24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Editar {viewTab === 'expenses' ? 'Despesa' : 'Recebimento'} ({editingExpense.owner})</h3>
               <button 
@@ -977,14 +835,14 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', fontWeight: 500 }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                        <span style={{ color: '#00b4d8', fontWeight: 600 }}>Wesley {editWesleySplit}%</span>
+                        <span style={{ color: 'var(--color-wesley)', fontWeight: 600 }}>Wesley {editWesleySplit}%</span>
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
                           {fmtBRL(wesleyAmount)}
                         </span>
                       </div>
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Divisão</span>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                        <span style={{ color: '#ff007f', fontWeight: 600 }}>Luana {100 - editWesleySplit}%</span>
+                        <span style={{ color: 'var(--color-luana)', fontWeight: 600 }}>Luana {100 - editWesleySplit}%</span>
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-title)', fontWeight: 700 }}>
                           {fmtBRL(luanaAmount)}
                         </span>
@@ -1061,20 +919,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
       {/* DELETE MODAL */}
       {deletingExpense && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 2000
-        }}>
-          <div className="glass-card" style={{ width: '90%', maxWidth: '420px', padding: '24px', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--color-danger)' }}>
+        <div className="modal-backdrop">
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '420px', padding: '24px' }}>
             <h3 style={{ fontSize: '1.2rem', marginBottom: '8px', color: 'var(--text-title)' }}>Excluir {viewTab === 'expenses' ? 'Despesa' : 'Recebimento'}</h3>
             
             {deletingExpense.installmentGroupId ? (

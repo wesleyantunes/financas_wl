@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import {
   fetchNfceFromQrUrl,
   getItemCategoryMemory,
@@ -26,23 +26,7 @@ import {
 } from '../utils/itemClassifier';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { LoadingState } from './LoadingState';
-import {
-  QrCode,
-  Camera,
-  CameraOff,
-  ShoppingBasket,
-  CheckCircle2,
-  AlertCircle,
-  Link2,
-  CreditCard,
-  Users,
-  Plus,
-  Check,
-  Sparkles,
-  RotateCcw,
-  Receipt,
-  BarChart3
-} from 'lucide-react';
+import { Camera, CameraOff, ShoppingBasket, AlertCircle, Link2, CreditCard, Users, Plus, Check, Sparkles, RotateCcw, Receipt } from 'lucide-react';
 import {
   ResponsiveContainer,
   PieChart,
@@ -50,6 +34,8 @@ import {
   Cell,
   Tooltip
 } from 'recharts';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 interface ReceiptScannerPanelProps {
   currentUser: 'Wesley' | 'Luana';
@@ -97,7 +83,6 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
   const [isDuplicate, setIsDuplicate] = useState(false);
   const [memoryMap, setMemoryMap] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState('');
 
   // Analytics de Mercado
   const [analyticsScope, setAnalyticsScope] = useState<'month' | 'all'>('month');
@@ -222,6 +207,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
     await new Promise((r) => setTimeout(r, 120));
 
     try {
+      const { Html5Qrcode } = await import('html5-qrcode');
       const html5QrCode = new Html5Qrcode(QR_READER_ELEMENT_ID);
       scannerRef.current = html5QrCode;
 
@@ -324,7 +310,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
         });
       }
 
-      setToast(
+      notify.success(
         res.receiptSaved
           ? `Cupom salvo! 1 lançamento no extrato + ${classifiedItems.length} itens registrados.`
           : 'Lançamento salvo no extrato! (Rode o SQL do Supabase para gravar os itens detalhados.)'
@@ -335,7 +321,6 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
       setRawUrl('');
       setIsDuplicate(false);
       if (onSaved) onSaved();
-      setTimeout(() => setToast(''), 3600);
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Erro ao salvar cupom.');
     } finally {
@@ -350,87 +335,17 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {toast && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          color: 'var(--color-primary)',
-          borderRadius: '12px',
-          padding: '10px 18px',
-          boxShadow: 'var(--shadow-lg)',
-          zIndex: 2000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '0.86rem',
-          fontWeight: 600,
-          maxWidth: '92vw'
-        }}>
-          <CheckCircle2 size={17} style={{ flexShrink: 0 }} />
-          <span>{toast}</span>
-        </div>
-      )}
 
       {/* Sub-tabs: Escanear Cupom | Análise de Mercado */}
-      <div style={{
-        display: 'flex',
-        backgroundColor: 'var(--bg-tertiary)',
-        borderRadius: '14px',
-        padding: '4px',
-        border: '1px solid var(--border-glass)'
-      }}>
-        <button
-          type="button"
-          onClick={() => setSubTab('scan')}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '7px',
-            padding: '10px 12px',
-            borderRadius: '10px',
-            border: 'none',
-            backgroundColor: subTab === 'scan' ? 'var(--color-primary)' : 'transparent',
-            color: subTab === 'scan' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 700,
-            fontSize: '0.86rem',
-            cursor: 'pointer'
-          }}
-        >
-          <QrCode size={16} />
-          Escanear Cupom
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            void stopCamera();
-            setSubTab('analytics');
-          }}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '7px',
-            padding: '10px 12px',
-            borderRadius: '10px',
-            border: 'none',
-            backgroundColor: subTab === 'analytics' ? 'var(--color-primary)' : 'transparent',
-            color: subTab === 'analytics' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-            fontWeight: 700,
-            fontSize: '0.86rem',
-            cursor: 'pointer'
-          }}
-        >
-          <BarChart3 size={16} />
-          Análise de Mercado
-        </button>
-      </div>
+      <Segmented
+        label="Visão do cupom"
+        value={subTab}
+        onChange={(next) => {
+          if (next === 'analytics') void stopCamera();
+          setSubTab(next);
+        }}
+        options={[{ value: 'scan', label: 'Ler cupom' }, { value: 'analytics', label: 'Análise de mercado' }]}
+      />
 
       {/* ABA 1: ESCANEAR CUPOM */}
       {subTab === 'scan' && (
@@ -440,7 +355,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
               <div>
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-title)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ShoppingBasket size={18} style={{ color: 'var(--color-primary)' }} />
-                  1. Categorize antes de escanear
+                  De onde é o cupom?
                 </h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '3px' }}>
                   Escolha de onde veio o cupom e como foi pago. Os itens serão classificados automaticamente.
@@ -627,7 +542,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
                     className="btn btn-secondary"
                     onClick={() => void processQrUrl(manualUrl)}
                     disabled={loadingReceipt || !manualUrl.trim()}
-                    style={{ whiteSpace: 'nowrap', borderRadius: '10px' }}
+                    style={{ width: 'auto', flexShrink: 0, whiteSpace: 'nowrap' }}
                   >
                     {loadingReceipt ? 'Lendo...' : 'Ler Cupom'}
                   </button>
@@ -677,7 +592,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
               <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                   <div>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-primary)' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--color-primary)' }}>
                       {storeOrigin} · {expenseTag} · {paymentMethod}
                     </div>
                     <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-title)', marginTop: '2px' }}>
@@ -941,7 +856,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
               <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <div>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                       Total detalhado em itens
                     </div>
                     <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-title)', fontVariantNumeric: 'tabular-nums' }}>

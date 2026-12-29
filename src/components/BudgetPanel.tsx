@@ -1,24 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getBudgets, addBudget, updateBudget, deleteBudget, getMonthData } from '../services/api';
 import type { RawBudget, RawExpense } from '../services/api';
-import {
-  Target,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Minus,
-  Edit2,
-  Trash2,
-  X,
-  Users,
-  User,
-  AlertCircle,
-  Tag as TagIcon
-} from 'lucide-react';
+import { Plus, Minus, Edit2, Trash2, X, Users, User, AlertCircle, Tag as TagIcon } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { useEscape } from '../utils/useEscape';
+import { useLatestRequest } from '../utils/useLatestRequest';
 
 interface BudgetPanelProps {
   url: string;
   token: string;
+  selectedMonth: string;
 }
 
 interface NormalizedBudget {
@@ -37,15 +28,9 @@ const parseExpenseValue = (exp: RawExpense): number => {
 };
 
 const ownerColor = (owner: 'Wesley' | 'Luana' | 'Compartilhado') =>
-  owner === 'Wesley' ? '#00b4d8' : owner === 'Luana' ? '#ff007f' : 'var(--color-primary)';
+  owner === 'Wesley' ? 'var(--color-wesley)' : owner === 'Luana' ? 'var(--color-luana)' : 'var(--color-shared)';
 
-export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
-  });
+export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token, selectedMonth }) => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -68,7 +53,9 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
   const [deletingBudget, setDeletingBudget] = useState<NormalizedBudget | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  const beginRequest = useLatestRequest();
   const fetchData = useCallback(async () => {
+    const isCurrent = beginRequest();
     setLoading(true);
     setError('');
     try {
@@ -76,16 +63,18 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
         getBudgets(url, token),
         getMonthData(url, token, selectedMonth)
       ]);
+      if (!isCurrent()) return;
       setBudgets(budgetsRes.budgets || []);
       setWesleyExpenses(monthRes.wesleyExpenses || []);
       setLuanaExpenses(monthRes.luanaExpenses || []);
     } catch (err) {
+      if (!isCurrent()) return;
       const errMsg = err instanceof Error ? err.message : 'Erro ao carregar orçamentos.';
       setError(errMsg);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [url, token, selectedMonth]);
+  }, [beginRequest, url, token, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -100,28 +89,6 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
       active = false;
     };
   }, [fetchData]);
-
-  const handlePrevMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const dateObj = new Date(y, m - 2, 1);
-    const ny = dateObj.getFullYear();
-    const nm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
-  };
-
-  const handleNextMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const dateObj = new Date(y, m, 1);
-    const ny = dateObj.getFullYear();
-    const nm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${ny}-${nm}`);
-  };
-
-  const getMonthName = (monthStr: string) => {
-    const [y, m] = monthStr.split('-').map(Number);
-    const dateObj = new Date(y, m - 1, 1);
-    return dateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  };
 
   const normalizedBudgets: NormalizedBudget[] = budgets.map(b => ({
     id: b.ID || b.id || '',
@@ -144,7 +111,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
     e.preventDefault();
     const parsedLimit = parseFloat(formLimit);
     if (isNaN(parsedLimit) || parsedLimit <= 0) {
-      alert('Por favor, digite um valor de limite válido.');
+      notify.error('Por favor, digite um valor de limite válido.');
       return;
     }
 
@@ -160,7 +127,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
 
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao cadastrar orçamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao cadastrar orçamento.');
     } finally {
       setSubmitting(false);
     }
@@ -179,7 +146,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
 
     const parsedLimit = parseFloat(editLimit);
     if (isNaN(parsedLimit) || parsedLimit <= 0) {
-      alert('Por favor, digite um valor de limite válido.');
+      notify.error('Por favor, digite um valor de limite válido.');
       return;
     }
 
@@ -189,7 +156,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
       setEditingBudget(null);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao atualizar orçamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao atualizar orçamento.');
     } finally {
       setSaving(false);
     }
@@ -204,7 +171,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
       setDeletingBudget(null);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erro ao excluir orçamento.');
+      notify.error(err instanceof Error ? err.message : 'Erro ao excluir orçamento.');
     } finally {
       setRemoving(false);
     }
@@ -213,7 +180,7 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
   const renderProgressBar = (spent: number, limit: number) => {
     const pct = limit > 0 ? (spent / limit) * 100 : 0;
     const displayPct = Math.min(pct, 100);
-    const color = pct < 80 ? 'var(--color-primary)' : pct <= 100 ? 'var(--color-warning)' : 'var(--color-danger)';
+    const color = pct < 80 ? 'var(--color-success)' : pct <= 100 ? 'var(--color-warning)' : 'var(--color-danger)';
 
     return (
       <div style={{ width: '100%', height: '10px', borderRadius: '6px', background: 'var(--bg-tertiary)', overflow: 'hidden' }}>
@@ -227,29 +194,13 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
     );
   };
 
+  useEscape(() => {
+    setEditingBudget(null);
+    setDeletingBudget(null);
+  });
+
   return (
     <div style={{ width: '100%', maxWidth: '720px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-      {/* Seletor de Mês */}
-      <div className="glass-card" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '16px 20px',
-        backgroundColor: 'var(--bg-secondary)'
-      }}>
-        <button className="btn btn-secondary" onClick={handlePrevMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronLeft size={18} />
-        </button>
-        <h2 style={{ fontSize: '1.2rem', textTransform: 'capitalize', margin: 0, flex: 1, textAlign: 'center' }}>
-          <Target size={18} style={{ color: 'var(--color-primary)', marginRight: '8px', verticalAlign: 'middle' }} />
-          {getMonthName(selectedMonth)}
-        </h2>
-        <button className="btn btn-secondary" onClick={handleNextMonth} style={{ width: 'auto', padding: '8px 12px' }}>
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
       {error && (
         <div style={{
           display: 'flex',
@@ -351,9 +302,8 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
               </button>
               <button
                 type="submit"
-                className="btn animate-glow"
+                className="btn btn-primary"
                 disabled={submitting}
-                style={{ backgroundColor: 'var(--color-primary)', color: 'var(--text-on-primary)' }}
               >
                 {submitting ? 'Salvando...' : 'Adicionar Orçamento'}
               </button>
@@ -434,21 +384,8 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
 
       {/* Modal de Edição */}
       {editingBudget && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1100,
-          padding: '16px'
-        }}>
-          <div className="glass-card" style={{ width: '100%', maxWidth: '420px', position: 'relative' }}>
+        <div className="modal-backdrop">
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '420px', padding: '24px' }}>
             <button
               onClick={() => setEditingBudget(null)}
               style={{ position: 'absolute', top: '16px', right: '16px', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
@@ -521,21 +458,8 @@ export const BudgetPanel: React.FC<BudgetPanelProps> = ({ url, token }) => {
 
       {/* Modal de Exclusão */}
       {deletingBudget && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1100,
-          padding: '16px'
-        }}>
-          <div className="glass-card" style={{ width: '100%', maxWidth: '400px', position: 'relative' }}>
+        <div className="modal-backdrop">
+          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '400px', padding: '24px' }}>
             <button
               onClick={() => setDeletingBudget(null)}
               style={{ position: 'absolute', top: '16px', right: '16px', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}

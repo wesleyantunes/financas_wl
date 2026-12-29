@@ -12,7 +12,9 @@ import type { CreditCardItem } from '../services/api';
 import { getInvoiceDueMonthForPurchase, isCardPaymentMethod } from '../utils/cardBilling';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
-import { Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CheckCircle2, CreditCard, X, Plus, Check } from 'lucide-react';
+import { Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CreditCard, X, Plus, Check } from 'lucide-react';
+import { notify } from '../utils/notify';
+import { Segmented } from './Segmented';
 
 interface ExpenseFormProps {
   url: string;
@@ -49,13 +51,16 @@ const loadDraft = (): ExpenseDraft | null => {
 };
 
 const getInitialDate = (defaultMonth?: string) => {
-  const today = new Date().toISOString().split('T')[0];
+  // Data local: toISOString() usa UTC e, à noite no Brasil, já devolveria o dia seguinte
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   if (!defaultMonth || today.startsWith(defaultMonth)) return today;
   return `${defaultMonth}-01`;
 };
 
 export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUser, isModal = false, defaultMonth, onSaved, onClose }) => {
   const initialDraft = loadDraft();
+  const [owner, setOwner] = useState(currentUser);
   const [entryType, setEntryType] = useState<'expense' | 'receivable'>(initialDraft?.entryType || 'expense');
   const [expenseTags, setExpenseTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
   const [incomeTags, setIncomeTags] = useState<string[]>(DEFAULT_INCOME_TAGS);
@@ -95,7 +100,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -231,11 +235,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         ]);
       }
 
-      const tabName = entryType === 'expense' ? `Despesas [${currentUser}]` : `Recebimentos [${currentUser}]`;
+      const tabName = entryType === 'expense' ? `Despesas [${owner}]` : `Recebimentos [${owner}]`;
       await addExpenses(url, token, tabName, generatedExpenses);
 
       // Feedback de Sucesso
-      setToastMessage(
+      notify.success(
         entryType === 'receivable'
           ? isInstallment
             ? `${parsedInstallments} parcelas de recebimento gravadas!`
@@ -265,10 +269,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         onSaved();
       }
 
-      setTimeout(() => {
-        setToastMessage('');
-      }, 2500);
-
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ocorreu um erro ao enviar o lançamento.');
     } finally {
@@ -279,38 +279,12 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
   return (
     <div style={{ position: 'relative', width: '100%', maxWidth: '520px', margin: '0 auto' }}>
 
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          top: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          backgroundColor: 'var(--bg-secondary)',
-          border: '1px solid var(--color-primary)',
-          borderRadius: '12px',
-          padding: '12px 20px',
-          color: 'var(--color-primary)',
-          boxShadow: 'var(--shadow-lg)',
-          zIndex: 2000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px'
-        }}>
-          <CheckCircle2 size={18} />
-          <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{toastMessage}</span>
-        </div>
-      )}
-
       <div className={isModal ? '' : 'glass-card'} style={{ width: '100%', padding: isModal ? '24px' : undefined }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
           <div>
             <h2 style={{ fontSize: '1.25rem', marginBottom: '2px', letterSpacing: '-0.02em' }}>
               Novo lançamento
             </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              Lançando como <strong style={{ color: 'var(--text-title)' }}>{currentUser}</strong>
-            </p>
           </div>
           {isModal && onClose && (
             <button
@@ -334,49 +308,23 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         </div>
 
         {/* Switch Despesa / Receita */}
-        <div style={{
-          display: 'flex',
-          backgroundColor: 'var(--bg-tertiary)',
-          borderRadius: '14px',
-          padding: '4px',
-          marginBottom: '18px'
-        }}>
-          <button
-            type="button"
-            onClick={() => handleEntryTypeChange('expense')}
-            style={{
-              flex: 1,
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              backgroundColor: entryType === 'expense' ? 'var(--color-primary)' : 'transparent',
-              color: entryType === 'expense' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: '700',
-              fontSize: '0.9rem',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            Despesa
-          </button>
-          <button
-            type="button"
-            onClick={() => handleEntryTypeChange('receivable')}
-            style={{
-              flex: 1,
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              backgroundColor: entryType === 'receivable' ? 'var(--color-primary)' : 'transparent',
-              color: entryType === 'receivable' ? 'var(--text-on-primary)' : 'var(--text-muted)',
-              fontWeight: '700',
-              fontSize: '0.9rem',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            Receita
-          </button>
+        <div className="form-group">
+          <Segmented
+            label="Tipo de lançamento"
+            value={entryType}
+            onChange={handleEntryTypeChange}
+            options={[{ value: 'expense', label: 'Despesa' }, { value: 'receivable', label: 'Receita' }]}
+          />
+        </div>
+
+        <div className="form-group">
+          <span className="form-label">{entryType === 'expense' ? 'Quem gastou' : 'Quem recebeu'}</span>
+          <Segmented
+            label={entryType === 'expense' ? 'Quem gastou' : 'Quem recebeu'}
+            value={owner}
+            onChange={setOwner}
+            options={[{ value: 'Wesley', label: 'Wesley' }, { value: 'Luana', label: 'Luana' }]}
+          />
         </div>
 
         {error && (
@@ -414,8 +362,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 display: 'block',
                 fontSize: '0.75rem',
                 fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
                 color: 'var(--text-muted)',
                 marginBottom: '4px'
               }}
@@ -435,8 +381,9 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
                 onChange={(e) => setValue(e.target.value)}
                 disabled={submitting}
                 autoComplete="off"
+                autoFocus
                 style={{
-                  width: '170px',
+                  width: '200px',
                   background: 'transparent',
                   border: 'none',
                   outline: 'none',
@@ -543,7 +490,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           <div className="form-group">
             <label className="form-label">
               <Tag size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-              Categorias (toque em 1 ou mais)
+              Categoria
             </label>
             <TagMultiSelect
               options={tagsList}
@@ -577,7 +524,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
               >
                 {isShared ? <Check size={14} /> : <Plus size={14} />}
                 <Users size={13} />
-                Dividir (Wesley / Luana)
+                Dividir entre os dois
               </button>
             )}
 
@@ -694,14 +641,14 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
           )}
 
           {/* Submit Button */}
-          <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
+          <div className={isModal ? 'sheet-actions' : undefined}>
             <button
               type="submit"
               className="btn btn-primary"
               disabled={submitting}
               style={{ flex: 1, padding: '13px 16px', borderRadius: '14px', fontSize: '0.95rem' }}
             >
-              {submitting ? 'Gravando...' : 'Confirmar lançamento'}
+              {submitting ? 'Salvando...' : entryType === 'expense' ? 'Salvar despesa' : 'Salvar receita'}
             </button>
           </div>
 

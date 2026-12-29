@@ -1,29 +1,25 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './services/supabase';
 import { clearApiCache } from './services/api';
+import { BRAND } from './brand';
 import { AuthScreen } from './components/AuthScreen';
-import { ExpenseForm } from './components/ExpenseForm';
-import { RecurringPanel } from './components/RecurringPanel';
+import { BrandMark } from './components/BrandMark';
 import { Dashboard } from './components/Dashboard';
-import { HistoryPanel } from './components/HistoryPanel';
-import { CardInvoicePanel } from './components/CardInvoicePanel';
-import { BudgetPanel } from './components/BudgetPanel';
-import { SettlementPanel } from './components/SettlementPanel';
-import { ForecastPanel } from './components/ForecastPanel';
-import { ComparisonPanel } from './components/ComparisonPanel';
-import { ImportPanel } from './components/ImportPanel';
-import { CategoriesPanel } from './components/CategoriesPanel';
-import { InvestmentsPanel } from './components/InvestmentsPanel';
-import { ReceiptScannerPanel } from './components/ReceiptScannerPanel';
+import { ExpenseForm } from './components/ExpenseForm';
+import { LoadingState } from './components/LoadingState';
+import { MonthSwitcher } from './components/MonthSwitcher';
+import { Segmented } from './components/Segmented';
+import { Toaster } from './components/Toaster';
+import { useEscape } from './utils/useEscape';
 import {
-  Wallet,
   LogOut,
   Plus,
   Home,
   CalendarClock,
   ReceiptText,
   CreditCard,
+  LayoutGrid,
   Target,
   Scale,
   TrendingUp,
@@ -32,13 +28,27 @@ import {
   Tags,
   PiggyBank,
   QrCode,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
   X,
   Sun,
   Moon
 } from 'lucide-react';
+
+// Cada tela vira um arquivo próprio: o Início abre sem baixar gráficos, leitor de PDF e câmera.
+const loadRecurring = () => import('./components/RecurringPanel');
+const loadCards = () => import('./components/CardInvoicePanel');
+const loadHistory = () => import('./components/HistoryPanel');
+
+const RecurringPanel = lazy(() => loadRecurring().then((m) => ({ default: m.RecurringPanel })));
+const CardInvoicePanel = lazy(() => loadCards().then((m) => ({ default: m.CardInvoicePanel })));
+const HistoryPanel = lazy(() => loadHistory().then((m) => ({ default: m.HistoryPanel })));
+const BudgetPanel = lazy(() => import('./components/BudgetPanel').then((m) => ({ default: m.BudgetPanel })));
+const SettlementPanel = lazy(() => import('./components/SettlementPanel').then((m) => ({ default: m.SettlementPanel })));
+const ForecastPanel = lazy(() => import('./components/ForecastPanel').then((m) => ({ default: m.ForecastPanel })));
+const ComparisonPanel = lazy(() => import('./components/ComparisonPanel').then((m) => ({ default: m.ComparisonPanel })));
+const ImportPanel = lazy(() => import('./components/ImportPanel').then((m) => ({ default: m.ImportPanel })));
+const CategoriesPanel = lazy(() => import('./components/CategoriesPanel').then((m) => ({ default: m.CategoriesPanel })));
+const InvestmentsPanel = lazy(() => import('./components/InvestmentsPanel').then((m) => ({ default: m.InvestmentsPanel })));
+const ReceiptScannerPanel = lazy(() => import('./components/ReceiptScannerPanel').then((m) => ({ default: m.ReceiptScannerPanel })));
 
 export type AppTab =
   | 'dashboard'
@@ -54,33 +64,56 @@ export type AppTab =
   | 'budget'
   | 'import';
 
-const TAB_TITLES: Record<AppTab, string> = {
-  dashboard: 'Início',
-  recurring: 'Contas',
-  cards: 'Carteira',
-  history: 'Extrato',
-  scanner: 'Cupom NFC-e',
-  investments: 'Reserva',
-  categories: 'Categorias',
-  forecast: 'Previsão',
-  comparison: 'Comparar',
-  settlement: 'Acerto',
-  budget: 'Orçamento',
-  import: 'Importar'
-};
+interface NavItem {
+  id: AppTab;
+  label: string;
+  slug: string;
+  icon: typeof Home;
+}
 
-const MONTHLY_TABS = new Set<AppTab>(['dashboard', 'recurring', 'cards', 'history', 'investments', 'scanner']);
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: '',
+    items: [
+      { id: 'dashboard', label: 'Início', slug: 'inicio', icon: Home },
+      { id: 'recurring', label: 'Contas', slug: 'contas', icon: CalendarClock },
+      { id: 'cards', label: 'Cartões', slug: 'cartoes', icon: CreditCard },
+      { id: 'history', label: 'Extrato', slug: 'extrato', icon: ReceiptText }
+    ]
+  },
+  {
+    title: 'Planejar',
+    items: [
+      { id: 'settlement', label: 'Acerto do casal', slug: 'acerto', icon: Scale },
+      { id: 'budget', label: 'Orçamento', slug: 'orcamento', icon: Target },
+      { id: 'investments', label: 'Reserva', slug: 'reserva', icon: PiggyBank },
+      { id: 'forecast', label: 'Previsão', slug: 'previsao', icon: TrendingUp },
+      { id: 'comparison', label: 'Comparar meses', slug: 'comparar', icon: BarChart2 }
+    ]
+  },
+  {
+    title: 'Registrar',
+    items: [
+      { id: 'scanner', label: 'Ler cupom', slug: 'cupom', icon: QrCode },
+      { id: 'import', label: 'Importar extrato', slug: 'importar', icon: Upload },
+      { id: 'categories', label: 'Categorias', slug: 'categorias', icon: Tags }
+    ]
+  }
+];
+
+const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+const [HOME_ITEM, RECURRING_ITEM, CARDS_ITEM, HISTORY_ITEM] = NAV_GROUPS[0].items;
+
+const MONTHLY_TABS = new Set<AppTab>([
+  'dashboard', 'recurring', 'cards', 'history', 'investments', 'scanner', 'settlement', 'budget'
+]);
 const MIN_MONTH = '2027-01';
 
 const clampMinMonth = (ym: string) => (ym < MIN_MONTH ? MIN_MONTH : ym);
 
-const formatMonthShort = (ym: string) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(y, m - 1, 1);
-  const monthName = d.toLocaleDateString('pt-BR', { month: 'long' });
-  const capitalized = monthName.charAt(0).toUpperCase() + monthName.slice(1);
-  return `${capitalized} ${String(y).slice(-2)}`;
-};
+// A tela atual fica no endereço (#/extrato): o botão voltar e o recarregar funcionam como esperado.
+const tabFromHash = (): AppTab =>
+  NAV_ITEMS.find((item) => window.location.hash === `#/${item.slug}`)?.id ?? 'dashboard';
 
 function App() {
   const [rawSession, setRawSession] = useState<Session | null>(null);
@@ -92,7 +125,7 @@ function App() {
     const savedUser = localStorage.getItem('finance_active_user');
     return savedUser === 'Wesley' || savedUser === 'Luana' ? savedUser : 'Wesley';
   });
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTab>(tabFromHash);
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const saved = sessionStorage.getItem('finance_selected_month');
     if (saved && /^\d{4}-\d{2}$/.test(saved)) return clampMinMonth(saved);
@@ -102,20 +135,64 @@ function App() {
   });
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
-  const [showExtraSidebar, setShowExtraSidebar] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [historyTagFilter, setHistoryTagFilter] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('finance_theme');
-    return saved === 'dark' ? 'dark' : 'light';
+    // index.html já resolveu o tema (salvo ou do sistema) antes da primeira pintura
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('finance_theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#110F1C' : '#F4F3F8');
   }, [theme]);
 
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  const changeTheme = (next: 'light' | 'dark') => {
+    setTheme(next);
+    localStorage.setItem('finance_theme', next);
+  };
+
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(tabFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const item = NAV_ITEMS.find((i) => i.id === activeTab);
+    document.title = `${item?.label} · ${BRAND.name}`;
+    window.scrollTo(0, 0);
+  }, [activeTab]);
+
+  // Com o Início pronto, adianta as telas mais usadas para a troca ser imediata
+  useEffect(() => {
+    if (!session) return;
+    const timer = setTimeout(() => {
+      void loadRecurring();
+      void loadCards();
+      void loadHistory();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  const closeOverlays = useCallback(() => {
+    setShowQuickAdd(false);
+    setShowMoreSheet(false);
+  }, []);
+  useEscape(closeOverlays);
+
+  // Atalho N: novo lançamento
+  useEffect(() => {
+    if (!session) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input, select, textarea') || document.querySelector('.modal-backdrop')) return;
+      e.preventDefault();
+      setShowQuickAdd(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [session]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
@@ -225,26 +302,18 @@ function App() {
     sessionStorage.setItem('finance_selected_month', clamped);
   };
 
-  const handleStepMonth = (delta: number) => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const d = new Date(y, m - 1 + delta, 1);
-    const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    if (next < MIN_MONTH) return;
-    handleMonthChange(next);
-  };
-
-  const isAtMinMonth = selectedMonth <= MIN_MONTH;
-
   const handleNavigate = (tab: AppTab) => {
     if (tab !== 'history') {
       setHistoryTagFilter('');
     }
+    setShowMoreSheet(false);
     setActiveTab(tab);
+    window.location.assign(`#/${NAV_ITEMS.find((i) => i.id === tab)?.slug}`);
   };
 
   const handleOpenHistoryByCategory = (category: string) => {
     setHistoryTagFilter(category);
-    setActiveTab('history');
+    handleNavigate('history');
   };
 
   const handleLogout = async () => {
@@ -263,28 +332,13 @@ function App() {
 
   const handleQuickSaved = () => {
     setRefreshKey((k) => k + 1);
-    setTimeout(() => {
-      setShowQuickAdd(false);
-    }, 600);
+    setShowQuickAdd(false);
   };
 
   if (loadingSession) {
     return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '100vh',
-        gap: '14px',
-        background: 'var(--bg-primary)'
-      }}>
-        <div className="logo-badge" style={{ width: '48px', height: '48px', borderRadius: '14px' }}>
-          <Wallet size={24} />
-        </div>
-        <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-          Carregando finanças...
-        </span>
+      <div className="splash" role="status" aria-label="Carregando">
+        <BrandMark size={72} />
       </div>
     );
   }
@@ -293,399 +347,167 @@ function App() {
     return <AuthScreen externalError={authError} />;
   }
 
-  const primaryNav: { id: AppTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Início', icon: <Home size={19} /> },
-    { id: 'recurring', label: 'Contas', icon: <CalendarClock size={19} /> },
-    { id: 'cards', label: 'Carteira', icon: <CreditCard size={19} /> },
-    { id: 'history', label: 'Extrato', icon: <ReceiptText size={19} /> }
-  ];
+  const activeLabel = NAV_ITEMS.find((i) => i.id === activeTab)?.label;
+  const personClass = currentUser === 'Wesley' ? 'is-wesley' : 'is-luana';
 
-  const extraNav: { id: AppTab; label: string; desc: string; icon: React.ReactNode }[] = [
-    { id: 'scanner', label: 'Cupom NFC-e', desc: 'Escanear QR Code e itens', icon: <QrCode size={18} /> },
-    { id: 'investments', label: 'Reserva', desc: 'Saldo, meta e projeção 1/5/10 anos', icon: <PiggyBank size={18} /> },
-    { id: 'categories', label: 'Categorias', desc: 'Cadastrar e inativar tags', icon: <Tags size={18} /> },
-    { id: 'forecast', label: 'Previsão', desc: 'Saldo projetado 30/60/90d', icon: <TrendingUp size={18} /> },
-    { id: 'comparison', label: 'Comparar', desc: 'Evolução entre meses', icon: <BarChart2 size={18} /> },
-    { id: 'settlement', label: 'Acerto', desc: 'Divisão entre o casal', icon: <Scale size={18} /> },
-    { id: 'budget', label: 'Orçamento', desc: 'Limites por categoria', icon: <Target size={18} /> },
-    { id: 'import', label: 'Importar', desc: 'Fatura PDF ou CSV', icon: <Upload size={18} /> }
-  ];
-
-  const isExtraActive = extraNav.some((item) => item.id === activeTab);
+  const renderBottomTab = (item: NavItem) => (
+    <button
+      type="button"
+      className="mobile-nav-btn"
+      aria-current={activeTab === item.id ? 'page' : undefined}
+      onClick={() => handleNavigate(item.id)}
+    >
+      <item.icon size={22} />
+      <span>{item.label}</span>
+    </button>
+  );
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar */}
       <aside className="desktop-sidebar">
-        <div style={{ padding: '4px 8px 20px' }}>
-          <div className="logo-text">
-            <div className="logo-badge" style={{ fontWeight: 900, fontSize: '0.82rem', letterSpacing: '-0.04em' }}>
-              WL
-            </div>
-            <span>Finanças <span style={{ color: 'var(--color-primary)' }}>DUO</span></span>
-          </div>
+        <div className="logo-text" style={{ padding: '0 10px 22px' }}>
+          <BrandMark size={38} />
+          {BRAND.name}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setShowQuickAdd(true)}
-          style={{ marginBottom: '18px', padding: '11px 16px', borderRadius: '12px' }}
-        >
+        <button type="button" className="btn btn-primary" onClick={() => setShowQuickAdd(true)} style={{ marginBottom: '14px' }}>
           <Plus size={18} />
           Novo lançamento
+          <kbd>N</kbd>
         </button>
 
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-          <span className="sidebar-section-label" style={{ paddingTop: '4px' }}>Principal</span>
-          {primaryNav.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`sidebar-nav-item ${activeTab === item.id ? 'active' : ''}`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
-
-          <button
-            type="button"
-            onClick={() => setShowExtraSidebar(!showExtraSidebar)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              padding: '18px 12px 6px',
-              color: '#94A3B8',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em'
-            }}
-          >
-            <span>Mais ferramentas</span>
-            <ChevronDown
-              size={14}
-              style={{
-                transform: showExtraSidebar || isExtraActive ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.2s ease'
-              }}
-            />
-          </button>
-
-          {(showExtraSidebar || isExtraActive) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              {extraNav.map((item) => (
+        <nav className="sidebar-nav" aria-label="Navegação principal">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title}>
+              {group.title && <div className="sidebar-section-label">{group.title}</div>}
+              {group.items.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`sidebar-nav-item ${activeTab === item.id ? 'active' : ''}`}
+                  className="sidebar-nav-item"
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  onClick={() => handleNavigate(item.id)}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <item.icon size={18} />
+                  {item.label}
                 </button>
               ))}
             </div>
-          )}
+          ))}
         </nav>
-
-        {/* Sidebar Footer */}
-        <div style={{
-          borderTop: '1px solid var(--border-glass)',
-          paddingTop: '14px',
-          marginTop: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px'
-        }}>
-          <div style={{ padding: '0 8px' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {session.user?.email}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="sidebar-nav-item"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <LogOut size={17} />
-            <span>Sair da conta</span>
-          </button>
-        </div>
       </aside>
 
-      {/* Main Column */}
       <div className="app-main-column">
-        {/* Top Bar (DUO Mobile-First) */}
         <header className="app-topbar">
-          <div className="topbar-row-main">
-            {/* Left: Brand eyebrow + Page Title */}
-            <div style={{ minWidth: 0 }}>
-              <div className="mobile-only" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.1 }}>
-                Finanças <span style={{ color: 'var(--color-primary)', fontWeight: 800, marginLeft: '3px' }}>DUO</span>
-              </div>
-              <h1 style={{
-                fontSize: '1.2rem',
-                fontWeight: 800,
-                color: 'var(--text-title)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                lineHeight: 1.2
-              }}>
-                {TAB_TITLES[activeTab]}
-              </h1>
-            </div>
+          <h1>{activeLabel}</h1>
 
-            {/* Right controls */}
-            <div className="topbar-controls">
-              {/* Month Switcher (grande e tátil: Janeiro 27) */}
-              {MONTHLY_TABS.has(activeTab) && (
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  background: 'var(--bg-tertiary)',
-                  border: '1px solid var(--border-glass)',
-                  borderRadius: '14px',
-                  padding: '4px',
-                  gap: '2px'
-                }}>
-                  <button
-                    type="button"
-                    onClick={() => handleStepMonth(-1)}
-                    disabled={isAtMinMonth}
-                    aria-label="Mês anterior"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--text-main)',
-                      width: '30px',
-                      height: '30px',
-                      borderRadius: '10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: isAtMinMonth ? 'not-allowed' : 'pointer',
-                      opacity: isAtMinMonth ? 0.3 : 1
-                    }}
-                  >
-                    <ChevronLeft size={18} />
-                  </button>
-                  <span style={{
-                    fontSize: '0.88rem',
-                    fontWeight: 700,
-                    color: 'var(--text-title)',
-                    minWidth: '94px',
-                    textAlign: 'center',
-                    userSelect: 'none'
-                  }}>
-                    {formatMonthShort(selectedMonth)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleStepMonth(1)}
-                    aria-label="Próximo mês"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--text-main)',
-                      width: '30px',
-                      height: '30px',
-                      borderRadius: '10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <ChevronRight size={18} />
-                  </button>
-                </div>
-              )}
-
-              {/* Desktop Theme Toggle */}
-              <button
-                type="button"
-                className="desktop-only"
-                onClick={toggleTheme}
-                aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
-                title={theme === 'light' ? 'Tema escuro' : 'Tema claro'}
-                style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--border-glass)',
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-main)',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0
-                }}
-              >
-                {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-              </button>
-
-              {/* Profile Avatar Button (abre Bottom Sheet de Perfil, Tema e Ferramentas) */}
-              <button
-                type="button"
-                onClick={() => setShowMoreSheet(true)}
-                aria-label="Perfil, Tema e Ferramentas"
-                title={`Perfil ativo: ${currentUser} (clique para opções)`}
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '14px',
-                  border: `1.5px solid var(--color-primary)`,
-                  background: 'var(--color-primary-soft)',
-                  color: 'var(--color-primary)',
-                  fontWeight: 800,
-                  fontSize: '0.92rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0
-                }}
-              >
-                {currentUser[0]}
-              </button>
-            </div>
+          <div className="topbar-controls">
+            {MONTHLY_TABS.has(activeTab) && (
+              <MonthSwitcher value={selectedMonth} min={MIN_MONTH} onChange={handleMonthChange} />
+            )}
+            <button
+              type="button"
+              className="icon-btn icon-btn-outlined mobile-only"
+              onClick={() => setShowMoreSheet(true)}
+              aria-label="Mais opções"
+            >
+              <LayoutGrid size={19} />
+            </button>
+            <button
+              type="button"
+              className={`avatar desktop-only ${personClass}`}
+              onClick={() => setShowMoreSheet(true)}
+              aria-label={`Perfil de ${currentUser}: trocar pessoa, tema ou sair`}
+              title={`Perfil: ${currentUser}`}
+            >
+              {currentUser[0]}
+            </button>
           </div>
         </header>
 
-        {/* Main Content */}
-        <main className="container animate-fade-in" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          {activeTab === 'dashboard' && (
-            <Dashboard
-              key={`dashboard-${refreshKey}`}
-              url=""
-              token=""
-              selectedMonth={selectedMonth}
-              onMonthChange={handleMonthChange}
-              onNavigate={handleNavigate}
-              onSelectCategory={handleOpenHistoryByCategory}
-              onOpenQuickAdd={() => setShowQuickAdd(true)}
-            />
-          )}
+        <main className="container">
+          <Suspense fallback={<LoadingState message="Abrindo..." />}>
+            {activeTab === 'dashboard' && (
+              <Dashboard
+                key={`dashboard-${refreshKey}`}
+                url=""
+                token=""
+                selectedMonth={selectedMonth}
+                onNavigate={handleNavigate}
+                onSelectCategory={handleOpenHistoryByCategory}
+                onOpenQuickAdd={() => setShowQuickAdd(true)}
+              />
+            )}
 
-          {activeTab === 'recurring' && (
-            <RecurringPanel
-              key={`recurring-${refreshKey}`}
-              url=""
-              token=""
-              currentUser={currentUser}
-              selectedMonth={selectedMonth}
-              onMonthChange={handleMonthChange}
-            />
-          )}
+            {activeTab === 'recurring' && (
+              <RecurringPanel
+                key={`recurring-${refreshKey}`}
+                url=""
+                token=""
+                currentUser={currentUser}
+                selectedMonth={selectedMonth}
+              />
+            )}
 
-          {activeTab === 'cards' && (
-            <CardInvoicePanel
-              key={`cards-${refreshKey}`}
-              url=""
-              token=""
-              currentUser={currentUser}
-              selectedMonth={selectedMonth}
-              onMonthChange={handleMonthChange}
-            />
-          )}
+            {activeTab === 'cards' && (
+              <CardInvoicePanel
+                key={`cards-${refreshKey}`}
+                url=""
+                token=""
+                currentUser={currentUser}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleMonthChange}
+              />
+            )}
 
-          {activeTab === 'history' && (
-            <HistoryPanel
-              key={`history-${refreshKey}`}
-              url=""
-              token=""
-              currentUser={currentUser}
-              selectedMonth={selectedMonth}
-              onMonthChange={handleMonthChange}
-              initialTagFilter={historyTagFilter}
-              onClearTagFilter={() => setHistoryTagFilter('')}
-            />
-          )}
+            {activeTab === 'history' && (
+              <HistoryPanel
+                key={`history-${refreshKey}`}
+                url=""
+                token=""
+                currentUser={currentUser}
+                selectedMonth={selectedMonth}
+                initialTagFilter={historyTagFilter}
+                onClearTagFilter={() => setHistoryTagFilter('')}
+              />
+            )}
 
-          {activeTab === 'scanner' && (
-            <ReceiptScannerPanel
-              key={`scanner-${refreshKey}`}
-              currentUser={currentUser}
-              selectedMonth={selectedMonth}
-              onSaved={() => setRefreshKey((k) => k + 1)}
-            />
-          )}
+            {activeTab === 'scanner' && (
+              <ReceiptScannerPanel
+                key={`scanner-${refreshKey}`}
+                currentUser={currentUser}
+                selectedMonth={selectedMonth}
+                onSaved={() => setRefreshKey((k) => k + 1)}
+              />
+            )}
 
-          {activeTab === 'investments' && (
-            <InvestmentsPanel
-              key={`investments-${refreshKey}`}
-              currentUser={currentUser}
-              selectedMonth={selectedMonth}
-            />
-          )}
-          {activeTab === 'categories' && <CategoriesPanel key={`categories-${refreshKey}`} />}
-          {activeTab === 'forecast' && <ForecastPanel key={`forecast-${refreshKey}`} url="" token="" />}
-          {activeTab === 'comparison' && <ComparisonPanel key={`comparison-${refreshKey}`} url="" token="" />}
-          {activeTab === 'settlement' && <SettlementPanel key={`settlement-${refreshKey}`} url="" token="" />}
-          {activeTab === 'budget' && <BudgetPanel key={`budget-${refreshKey}`} url="" token="" />}
-          {activeTab === 'import' && <ImportPanel key={`import-${refreshKey}`} url="" token="" />}
+            {activeTab === 'investments' && (
+              <InvestmentsPanel
+                key={`investments-${refreshKey}`}
+                currentUser={currentUser}
+                selectedMonth={selectedMonth}
+              />
+            )}
+            {activeTab === 'categories' && <CategoriesPanel key={`categories-${refreshKey}`} />}
+            {activeTab === 'forecast' && <ForecastPanel key={`forecast-${refreshKey}`} url="" token="" />}
+            {activeTab === 'comparison' && <ComparisonPanel key={`comparison-${refreshKey}`} url="" token="" />}
+            {activeTab === 'settlement' && <SettlementPanel key={`settlement-${refreshKey}`} url="" token="" selectedMonth={selectedMonth} />}
+            {activeTab === 'budget' && <BudgetPanel key={`budget-${refreshKey}`} url="" token="" selectedMonth={selectedMonth} />}
+            {activeTab === 'import' && <ImportPanel key={`import-${refreshKey}`} url="" token="" />}
+          </Suspense>
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (4 main tabs + central FAB) */}
       <nav className="mobile-bottom-nav" aria-label="Navegação principal">
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
-          onClick={() => setActiveTab('dashboard')}
-        >
-          <Home size={20} />
-          <span>Início</span>
+        {renderBottomTab(HOME_ITEM)}
+        {renderBottomTab(RECURRING_ITEM)}
+        <button type="button" className="mobile-fab-btn" onClick={() => setShowQuickAdd(true)} aria-label="Novo lançamento">
+          <Plus size={26} strokeWidth={2.4} />
         </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'recurring' ? 'active' : ''}`}
-          onClick={() => handleNavigate('recurring')}
-        >
-          <CalendarClock size={20} />
-          <span>Contas</span>
-        </button>
-
-        <button
-          type="button"
-          className="mobile-fab-btn"
-          onClick={() => setShowQuickAdd(true)}
-          aria-label="Novo lançamento"
-        >
-          <Plus size={24} strokeWidth={2.5} />
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'cards' ? 'active' : ''}`}
-          onClick={() => handleNavigate('cards')}
-        >
-          <CreditCard size={20} />
-          <span>Carteira</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => handleNavigate('history')}
-        >
-          <ReceiptText size={20} />
-          <span>Extrato</span>
-        </button>
+        {renderBottomTab(CARDS_ITEM)}
+        {renderBottomTab(HISTORY_ITEM)}
       </nav>
 
-      {/* Quick Add Modal / Drawer */}
       {showQuickAdd && (
         <div
           className="modal-backdrop"
@@ -693,7 +515,7 @@ function App() {
             if (e.target === e.currentTarget) setShowQuickAdd(false);
           }}
         >
-          <div className="modal-sheet">
+          <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Novo lançamento">
             <ExpenseForm
               url=""
               token=""
@@ -707,7 +529,6 @@ function App() {
         </div>
       )}
 
-      {/* Profile, Theme & More Tools Bottom Sheet */}
       {showMoreSheet && (
         <div
           className="modal-backdrop"
@@ -715,172 +536,70 @@ function App() {
             if (e.target === e.currentTarget) setShowMoreSheet(false);
           }}
         >
-          <div className="modal-sheet" style={{ padding: '22px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                <div style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '14px',
-                  border: '1.5px solid var(--color-primary)',
-                  background: 'var(--color-primary-soft)',
-                  color: 'var(--color-primary)',
-                  fontWeight: 800,
-                  fontSize: '1rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  {currentUser[0]}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-title)' }}>{currentUser}</div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {session.user?.email}
-                  </div>
-                </div>
+          <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Perfil e opções" style={{ padding: '22px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+              <span className={`avatar ${personClass}`}>{currentUser[0]}</span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="list-title">{currentUser}</div>
+                <div className="list-meta truncate">{session.user?.email}</div>
               </div>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setShowMoreSheet(false)}
-                style={{ width: '32px', height: '32px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <X size={18} />
+              <button type="button" className="icon-btn" onClick={() => setShowMoreSheet(false)} aria-label="Fechar">
+                <X size={20} />
               </button>
             </div>
 
-            {/* Perfil ativo */}
-            <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Perfil ativo para lançamentos
+            {NAV_GROUPS.slice(1).map((group) => (
+              <div key={group.title} className="mobile-only" style={{ flexDirection: 'column', gap: '8px', marginBottom: '18px' }}>
+                <span className="form-label">{group.title}</span>
+                <div className="shortcuts">
+                  {group.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="shortcut"
+                      aria-current={activeTab === item.id ? 'page' : undefined}
+                      onClick={() => handleNavigate(item.id)}
+                    >
+                      <item.icon size={18} />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--bg-tertiary)', borderRadius: '12px', padding: '4px' }}>
-                {(['Wesley', 'Luana'] as const).map((user) => (
-                  <button
-                    key={user}
-                    type="button"
-                    onClick={() => handleUserToggle(user)}
-                    style={{
-                      padding: '9px',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: currentUser === user ? 'var(--color-primary)' : 'transparent',
-                      color: currentUser === user ? 'var(--text-on-primary)' : 'var(--text-muted)',
-                      fontWeight: 700,
-                      fontSize: '0.86rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {user}
-                  </button>
-                ))}
-              </div>
+            ))}
+
+            <div className="form-group">
+              <span className="form-label">Quem está usando</span>
+              <Segmented
+                label="Quem está usando"
+                value={currentUser}
+                onChange={handleUserToggle}
+                options={[{ value: 'Wesley', label: 'Wesley' }, { value: 'Luana', label: 'Luana' }]}
+              />
             </div>
 
-            {/* Aparência (Tema) */}
-            <div style={{ marginBottom: '18px' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Aparência
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--bg-tertiary)', borderRadius: '12px', padding: '4px' }}>
-                <button
-                  type="button"
-                  onClick={() => setTheme('dark')}
-                  style={{
-                    padding: '9px',
-                    borderRadius: '9px',
-                    border: 'none',
-                    background: theme === 'dark' ? 'var(--bg-secondary)' : 'transparent',
-                    color: theme === 'dark' ? 'var(--text-title)' : 'var(--text-muted)',
-                    fontWeight: 700,
-                    fontSize: '0.84rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <Moon size={15} /> Escuro
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTheme('light')}
-                  style={{
-                    padding: '9px',
-                    borderRadius: '9px',
-                    border: 'none',
-                    background: theme === 'light' ? 'var(--bg-secondary)' : 'transparent',
-                    color: theme === 'light' ? 'var(--text-title)' : 'var(--text-muted)',
-                    fontWeight: 700,
-                    fontSize: '0.84rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <Sun size={15} /> Claro
-                </button>
-              </div>
+            <div className="form-group">
+              <span className="form-label">Aparência</span>
+              <Segmented
+                label="Aparência"
+                value={theme}
+                onChange={changeTheme}
+                options={[
+                  { value: 'light', label: 'Claro', icon: <Sun size={16} /> },
+                  { value: 'dark', label: 'Escuro', icon: <Moon size={16} /> }
+                ]}
+              />
             </div>
 
-            {/* Mais ferramentas */}
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '8px' }}>
-              Mais ferramentas
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
-              {extraNav.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    handleNavigate(item.id);
-                    setShowMoreSheet(false);
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: '6px',
-                    padding: '13px',
-                    borderRadius: '14px',
-                    border: `1px solid ${activeTab === item.id ? 'var(--color-primary)' : 'var(--border-glass)'}`,
-                    background: activeTab === item.id ? 'var(--color-primary-soft)' : 'var(--bg-primary)',
-                    color: activeTab === item.id ? 'var(--color-primary)' : 'var(--text-title)',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                >
-                  {item.icon}
-                  <div>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>{item.label}</div>
-                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 400 }}>{item.desc}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="btn"
-              style={{
-                background: 'var(--color-danger-glow)',
-                color: 'var(--color-danger)',
-                padding: '11px',
-                fontSize: '0.86rem'
-              }}
-            >
+            <button type="button" onClick={handleLogout} className="btn btn-secondary" style={{ color: 'var(--color-danger)' }}>
               <LogOut size={16} />
               Sair da conta
             </button>
           </div>
         </div>
       )}
+
+      <Toaster />
     </div>
   );
 }
