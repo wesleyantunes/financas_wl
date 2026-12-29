@@ -34,6 +34,7 @@ interface HistoryPanelProps {
 interface NormalizedExpense {
   id: string;
   date: string;
+  purchaseDate: string;
   description: string;
   value: number;
   tag: string;
@@ -137,6 +138,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
           return {
             id: exp.ID || exp.id || '',
             date: dateStr,
+            purchaseDate: exp.dataCompra || dateStr,
             description: exp.Descrição || exp.desc || 'Sem descrição',
             value: valor,
             tag: exp.Tag || exp.tag || 'Outros',
@@ -157,8 +159,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       const luanaRecParsed = parseList(res.luanaReceivables || [], 'Luana', false);
       
       // Ordenar por data decrescente (mais recente primeiro)
-      const combinedExpenses = [...wesleyParsed, ...luanaParsed].sort((a, b) => b.date.localeCompare(a.date));
-      const combinedReceivables = [...wesleyRecParsed, ...luanaRecParsed].sort((a, b) => b.date.localeCompare(a.date));
+      const combinedExpenses = [...wesleyParsed, ...luanaParsed].sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+      const combinedReceivables = [...wesleyRecParsed, ...luanaRecParsed].sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
       
       setExpenses(combinedExpenses);
       setReceivables(combinedReceivables);
@@ -535,7 +537,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
             </thead>
             <tbody>
               {filteredExpenses.map(exp => {
-                const formattedDate = exp.date ? exp.date.split('-').reverse().join('/') : '---';
+                const formattedDate = exp.purchaseDate ? exp.purchaseDate.split('-').reverse().join('/') : '---';
                 
                 return (
                   <tr key={exp.id} style={{ borderBottom: '1px solid var(--border-glass)' }}>
@@ -650,7 +652,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
           <div className="mobile-card-list">
             {filteredExpenses.map((exp) => {
-              const formattedDate = exp.date ? exp.date.split('-').reverse().slice(0, 2).join('/') : '---';
+              const formattedDate = exp.purchaseDate ? exp.purchaseDate.split('-').reverse().slice(0, 2).join('/') : '---';
               return (
                 <div
                   key={exp.id}
@@ -759,7 +761,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
               {/* Data */}
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Data</label>
+                <label className="form-label">{editingExpense.purchaseDate !== editingExpense.date ? 'Data de cobrança da parcela' : 'Data'}</label>
                 <input
                   type="date"
                   className="form-control"
@@ -768,6 +770,11 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   disabled={saving}
                   required
                 />
+                {editingExpense.purchaseDate !== editingExpense.date && (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    Compra feita em {editingExpense.purchaseDate.split('-').reverse().join('/')}. A data acima só define em qual fatura a parcela entra.
+                  </span>
+                )}
               </div>
 
               {/* Categoria (múltipla seleção) */}

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { getInvoiceCycleRange, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
+import { addMonths, getInvoiceCycleRange, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
 
 // Cache curto em memória para tornar a troca entre abas instantânea
 const CACHE_TTL_MS = 30_000;
@@ -28,6 +28,8 @@ export interface RawExpense {
   id?: string;
   Data?: string | Date;
   data?: string | Date;
+  /** Quando a compra foi feita. Em parcelas do cartão, Data é o mês em que a parcela é cobrada. */
+  dataCompra?: string;
   Descrição?: string;
   desc?: string;
   Valor?: string | number;
@@ -261,6 +263,34 @@ export async function undoPayment(id: string): Promise<void> {
   const { error } = await supabase.from('payments').delete().eq('id', id);
   if (error) throw paymentError(error);
   clearApiCache();
+}
+
+const installmentNumber = (description: string) => Number(description.match(/\((\d{2})\/\d{2}\)$/)?.[1] || 1);
+
+/** Data original da compra de cada parcela de cartão, pelo id do lançamento. */
+async function getPurchaseDates(expenses: DbExpense[]): Promise<Map<string, string>> {
+  const installments = expenses.filter((e) => e.installment_group_id && isCardPaymentMethod(e.payment_method));
+  if (installments.length === 0) return new Map();
+
+  const groupIds = Array.from(new Set(installments.map((e) => e.installment_group_id as string)));
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('installment_group_id, date, description')
+    .in('installment_group_id', groupIds)
+    .order('date', { ascending: true });
+  if (error) throw error;
+
+  const purchaseByGroup = new Map<string, string>();
+  ((data || []) as Pick<DbExpense, 'installment_group_id' | 'date' | 'description'>[]).forEach((row) => {
+    const groupId = row.installment_group_id as string;
+    if (purchaseByGroup.has(groupId)) return;
+    // Importadas começam na parcela da fatura, que já traz a data da compra. Nas demais, se a
+    // primeira parcela foi excluída, volta os meses a partir da mais antiga que restou.
+    const monthsAfterPurchase = groupId.startsWith('imp_') ? 0 : installmentNumber(row.description) - 1;
+    purchaseByGroup.set(groupId, addMonths(row.date, -monthsAfterPurchase));
+  });
+
+  return new Map(installments.map((e) => [e.id, purchaseByGroup.get(e.installment_group_id as string) || e.date]));
 }
 
 export interface CategoryItem {
@@ -1058,6 +1088,8 @@ export async function getMonthData(
       return !effectiveStart || month >= effectiveStart;
     });
 
+    const purchaseDates = await getPurchaseDates(allExpenses);
+
     const mapExpenseToRaw = (e: DbExpense | DbIncome): RawExpense => {
       const exp = e as DbExpense;
       return {
@@ -1065,6 +1097,7 @@ export async function getMonthData(
         id: exp.id,
         Data: exp.date,
         data: exp.date,
+        dataCompra: purchaseDates.get(exp.id) || exp.date,
         Descrição: exp.description,
         desc: exp.description,
         Valor: Number(exp.value),
@@ -1225,12 +1258,14 @@ export async function getCardInvoiceExpenses(
     if (error) throw error;
 
     const allExpenses = (data || []) as DbExpense[];
+    const purchaseDates = await getPurchaseDates(allExpenses);
 
     const mapExpenseToRaw = (exp: DbExpense): RawExpense => ({
       ID: exp.id,
       id: exp.id,
       Data: exp.date,
       data: exp.date,
+      dataCompra: purchaseDates.get(exp.id) || exp.date,
       Descrição: exp.description,
       desc: exp.description,
       Valor: Number(exp.value),

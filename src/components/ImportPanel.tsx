@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { getMonthData, addExpenses } from '../services/api';
 import type { RawExpense } from '../services/api';
+import { addMonths } from '../utils/cardBilling';
 import { parseCsvPreview, parseCsv, parseOfx, parsePdfFatura, detectInstallment } from '../utils/importParsers';
 import type { ParsedTransaction } from '../utils/importParsers';
 import { matchExisting } from '../utils/importDedup';
@@ -233,13 +234,6 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
   };
   const totalRowsToImport = selectedRows.reduce((acc, r) => acc + countRowsForRow(r), 0);
 
-  const formatLocalDate = (d: Date): string => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
   const handleImport = async () => {
     if (selectedRows.length === 0) {
       notify.error('Selecione ao menos uma transação para importar.');
@@ -272,13 +266,10 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ url, token }) => {
         }
 
         const groupId = `imp_inst_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
-        const baseDate = new Date(`${r.data}T00:00:00`);
 
         for (let n = r.installmentCurrent; n <= r.installmentTotal; n++) {
-          const targetDate = new Date(baseDate);
-          targetDate.setMonth(baseDate.getMonth() + (n - r.installmentCurrent));
           const desc = `${r.descricao} (${String(n).padStart(2, '0')}/${String(r.installmentTotal).padStart(2, '0')})`;
-          rows.push([`${baseId}_${n}`, formatLocalDate(targetDate), desc, Math.abs(r.valor), r.tag, false, groupId, r.paymentMethod, '']);
+          rows.push([`${baseId}_${n}`, addMonths(r.data, n - r.installmentCurrent), desc, Math.abs(r.valor), r.tag, false, groupId, r.paymentMethod, '']);
         }
       });
 

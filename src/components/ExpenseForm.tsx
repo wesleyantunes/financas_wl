@@ -9,7 +9,7 @@ import {
   DEFAULT_CREDIT_CARDS
 } from '../services/api';
 import type { CreditCardItem } from '../services/api';
-import { getInvoiceDueMonthForPurchase, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
+import { addMonths, getInvoiceDueMonthForPurchase, isCardPaymentMethod, toYMD } from '../utils/cardBilling';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
 import { Calendar, FileText, Tag, Users, RefreshCw, AlertCircle, CreditCard, X, Plus, Check } from 'lucide-react';
@@ -160,22 +160,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
 
     try {
       const generatedExpenses: unknown[][] = [];
-      const baseDate = new Date(date + 'T00:00:00'); // Carrega em Hora Local do Navegador
-
-      const formatLocalDate = (d: Date): string => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-      };
 
       if (entryType === 'receivable' && isInstallment) {
         const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
         for (let i = 0; i < parsedInstallments; i++) {
-          const targetDate = new Date(baseDate);
-          targetDate.setMonth(baseDate.getMonth() + i);
-
-          const formattedDate = formatLocalDate(targetDate);
+          const formattedDate = addMonths(date, i);
           const id = `rec_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
           const desc = `${description.trim()} (${String(i + 1).padStart(2, '0')}/${String(parsedInstallments).padStart(2, '0')})`;
 
@@ -201,10 +190,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ url, token, currentUse
         const installmentGroupId = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
         for (let i = 0; i < parsedInstallments; i++) {
-          const targetDate = new Date(baseDate);
-          targetDate.setMonth(baseDate.getMonth() + i);
-
-          const formattedDate = formatLocalDate(targetDate);
+          const formattedDate = addMonths(date, i);
           const id = `tx_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
           const desc = `${description} (${String(i + 1).padStart(2, '0')}/${String(parsedInstallments).padStart(2, '0')})`;
 

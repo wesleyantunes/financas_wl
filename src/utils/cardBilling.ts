@@ -14,6 +14,13 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 export const toYMD = (d: Date): string =>
   `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
+/** Soma meses mantendo o dia; se ele não existir no mês de destino, usa o último (31/01 + 1 = 28/02). */
+export const addMonths = (ymd: string, months: number): string => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const lastDay = new Date(y, m + months, 0).getDate();
+  return toYMD(new Date(y, m - 1 + months, Math.min(d, lastDay)));
+};
+
 const toDM = (d: Date): string =>
   `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
 

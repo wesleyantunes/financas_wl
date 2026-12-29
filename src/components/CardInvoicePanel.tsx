@@ -18,7 +18,7 @@ import {
   invoicePaymentId
 } from '../services/api';
 import type { PaymentRecord, RawExpense, CreditCardItem } from '../services/api';
-import { getInvoiceCycleRange, getInvoiceDueMonthForPurchase } from '../utils/cardBilling';
+import { addMonths, getInvoiceCycleRange, getInvoiceDueMonthForPurchase, toYMD } from '../utils/cardBilling';
 import { LoadingState } from './LoadingState';
 import { TagMultiSelect } from './TagMultiSelect';
 import { parseTags, serializeTags } from '../utils/tags';
@@ -47,6 +47,7 @@ const sumValues = (list: NormalizedExpense[]) => list.reduce((acc, item) => acc 
 interface NormalizedExpense {
   id: string;
   date: string;
+  purchaseDate: string;
   description: string;
   value: number;
   tag: string;
@@ -125,7 +126,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
   const [availableTags, setAvailableTags] = useState<string[]>(DEFAULT_EXPENSE_TAGS);
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => toYMD(new Date()));
   const [selectedTag, setSelectedTag] = useState(DEFAULT_EXPENSE_TAGS[0]);
   const [isShared, setIsShared] = useState(false);
   const [isCredit, setIsCredit] = useState(false);
@@ -220,6 +221,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           return {
             id: exp.ID || exp.id || '',
             date: dateStr,
+            purchaseDate: exp.dataCompra || dateStr,
             description: exp.Descrição || exp.desc || 'Sem descrição',
             value: valor,
             tag: exp.Tag || exp.tag || 'Outros',
@@ -243,7 +245,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
           const combined = [
             ...parseList(res.wesleyExpenses || [], 'Wesley'),
             ...parseList(res.luanaExpenses || [], 'Luana')
-          ].sort((a, b) => b.date.localeCompare(a.date));
+          ].sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
 
           return [card.id, combined] as const;
         })
@@ -435,26 +437,17 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
         : selectedCard.owner;
 
       const generatedExpenses: unknown[][] = [];
-      const baseDate = new Date(date + 'T00:00:00');
-      const formatLocalDate = (d: Date): string => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-      };
 
       if (!isCredit && isInstallment) {
         const installmentValue = parseFloat((parsedValue / parsedInstallments).toFixed(2));
         const installmentGroupId = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
         for (let i = 0; i < parsedInstallments; i++) {
-          const targetDate = new Date(baseDate);
-          targetDate.setMonth(baseDate.getMonth() + i);
           const id = `tx_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
           const desc = `${description.trim()} (${String(i + 1).padStart(2, '0')}/${String(parsedInstallments).padStart(2, '0')})`;
           generatedExpenses.push([
             id,
-            formatLocalDate(targetDate),
+            addMonths(date, i),
             desc,
             installmentValue,
             selectedTag,
@@ -490,7 +483,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
       setDescription('');
       setValue('');
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(toYMD(new Date()));
       setSelectedTag(availableTags[0] || 'Outros');
       setIsShared(false);
       setIsCredit(false);
@@ -1115,8 +1108,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                 </thead>
                 <tbody>
                   {expenses.map((exp) => {
-                    const parts = exp.date.split('-');
-                    const shortDate = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : exp.date;
+                    const parts = exp.purchaseDate.split('-');
+                    const shortDate = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : exp.purchaseDate;
                     const isLuanaItem = exp.paymentMethod === 'Cartão Luana' || exp.owner === 'Luana';
                     return (
                       <tr key={exp.id} style={{ borderBottom: '1px solid var(--border-glass)' }}>
@@ -1186,8 +1179,8 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
 
             <div className="mobile-card-list" style={{ padding: '12px' }}>
               {expenses.map((exp) => {
-                const parts = exp.date.split('-');
-                const shortDate = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : exp.date;
+                const parts = exp.purchaseDate.split('-');
+                const shortDate = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : exp.purchaseDate;
                 const isLuanaItem = exp.paymentMethod === 'Cartão Luana' || exp.owner === 'Luana';
                 return (
                   <div
@@ -1495,7 +1488,7 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Data</label>
+                <label className="form-label">{editingExpense.purchaseDate !== editingExpense.date ? 'Data de cobrança da parcela' : 'Data'}</label>
                 <input
                   type="date"
                   className="form-control"
@@ -1503,6 +1496,11 @@ export const CardInvoicePanel: React.FC<CardInvoicePanelProps> = ({
                   onChange={(e) => setEditDate(e.target.value)}
                   required
                 />
+                {editingExpense.purchaseDate !== editingExpense.date && (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    Compra feita em {editingExpense.purchaseDate.split('-').reverse().join('/')}. A data acima só define em qual fatura a parcela entra.
+                  </span>
+                )}
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>

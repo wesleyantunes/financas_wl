@@ -55,7 +55,7 @@ const parseExpenses = (rawList: RawExpense[], listOwner: 'Wesley' | 'Luana') => 
     const valRaw = exp.Valor !== undefined ? exp.Valor : exp.valor;
     const valor = typeof valRaw === 'number' ? valRaw : parseFloat(String(valRaw || 0)) || 0;
     const isShared = exp.Compartilhado === true || String(exp.Compartilhado).toLowerCase() === 'true';
-    const dateValRaw = exp.Data || exp.data || '';
+    const dateValRaw = exp.dataCompra || exp.Data || exp.data || '';
     const dateStr = typeof dateValRaw === 'string'
       ? dateValRaw.split('T')[0]
       : (dateValRaw instanceof Date ? dateValRaw.toISOString().split('T')[0] : '');
